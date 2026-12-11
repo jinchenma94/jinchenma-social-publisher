@@ -255,11 +255,10 @@ header { padding-bottom: 16px; margin-bottom: 20px; }
   .preferences > .hint { grid-column: 1 / -1; }
 }
 
-.upload-options { border: 0; margin-inline: 0; padding: 0; }
-.upload-options legend { padding: 0; margin-bottom: 5px; }
-.upload-segments { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--tint); border: 1px solid var(--line); border-radius: 9px; }
+.upload-options { display: flex; align-items: center; gap: 8px; }
+.upload-segments { display: inline-flex; gap: 2px; padding: 2px; background: var(--tint); border: 1px solid var(--line); border-radius: 9px; }
 .upload-segments label { position: relative; cursor: pointer; }
 .upload-segments input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-.upload-segments span { display: block; padding: 6px; text-align: center; border-radius: 6px; color: var(--muted); }
+.upload-segments span { display: block; padding: 3px 7px; font-size: 12px; line-height: 16px; white-space: nowrap; text-align: center; border-radius: 5px; color: var(--muted); }
 .upload-segments input:checked + span { background: var(--accent); color: var(--card); font-weight: 600; }
 .upload-segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }

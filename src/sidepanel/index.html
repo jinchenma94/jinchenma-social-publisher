@@ -101,13 +101,13 @@
     <div id="platformPicks" class="picks"></div>
     <div id="scheduleInfo" class="hint"></div>
 
-    <fieldset class="upload-options gap">
-      <legend class="label">上传方式</legend>
+    <div class="upload-options gap" role="radiogroup" aria-labelledby="upload-mode-label">
+      <span class="label" id="upload-mode-label">上传方式</span>
       <div class="upload-segments">
         <label><input id="parallel" type="radio" name="uploadMode" value="parallel" checked><span>同时上传</span></label>
         <label><input id="sequential" type="radio" name="uploadMode" value="sequential"><span>逐个上传</span></label>
       </div>
-    </fieldset>
+    </div>
 
     <div class="row gap actions">
       <button id="btnStart">开始填写</button>
