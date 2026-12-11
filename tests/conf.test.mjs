@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { normalizeConf, parseSchedule, beijingParts, normalizeTopics } from '../src/conf/load.js';
+
+test('最小配置：补全默认值', () => {
+  const c = normalizeConf({ version: 1, video: 'a.mp4', platforms: { douyin: { title: 't' }, channels: {} } });
+  assert.deepEqual(c.errors, []);
+  assert.equal(c.platforms.douyin.fields.allowSave, false);
+  assert.equal(c.platforms.douyin.fields.selfDeclaration, 'none');
+  assert.equal(c.platforms.douyin.fields.chapters, 'auto');
+  assert.equal(c.platforms.channels.fields.location, 'hidden');
+  assert.equal(c.platforms.channels.fields.original, true);
+  assert.equal(c.platforms.douyin.files.video, 'a.mp4');
+  assert.equal(c.platforms.douyin.enabled, true);
+});
+
+test('B 站默认自制、分区为空', () => {
+  const c = normalizeConf({ version: 1, video: 'a.mp4', platforms: { bilibili: {} } });
+  assert.equal(c.platforms.bilibili.fields.type, 'original');
+  assert.equal(c.platforms.bilibili.fields.category, '');
+  assert.equal(c.platforms.bilibili.fields.creationDeclaration, 'none');
+});
+
+test('版本号不对直接报错', () => {
+  const c = normalizeConf({ version: 2, platforms: {} });
+  assert.equal(c.errors.length, 1);
+});
+
+test('缺视频报错；平台级 video 覆盖顶层', () => {
+  const c1 = normalizeConf({ version: 1, platforms: { douyin: {} } });
+  assert.match(c1.errors.join(), /没有视频/);
+  const c2 = normalizeConf({ version: 1, video: 'a.mp4', platforms: { douyin: { video: 'b.mp4' } } });
+  assert.equal(c2.platforms.douyin.video, 'b.mp4');
+});
+
+test('类型错误和非法枚举值', () => {
+  const c = normalizeConf({ version: 1, video: 'a', platforms: { douyin: { topics: 'x', allowSave: 'no', chapters: 'yes' } } });
+  assert.equal(c.errors.length, 3);
+});
+
+test('不认识的字段和平台只警告', () => {
+  const c = normalizeConf({ version: 1, video: 'a', foo: 1, platforms: { unknown: {}, douyin: { bar: 1 } } });
+  assert.deepEqual(c.errors, []);
+  assert.equal(c.warnings.length, 3);
+});
+
+test('enabled=false', () => {
+  const c = normalizeConf({ version: 1, video: 'a', platforms: { douyin: { enabled: false } } });
+  assert.equal(c.platforms.douyin.enabled, false);
+});
+
+test('封面文件映射', () => {
+  const c = normalizeConf({ version: 1, video: 'v.mp4', platforms: {
+    douyin: { covers: { '3:4': 'c/v.jpg', '4:3': 'c/h.jpg' } },
+    bilibili: { cover: 'c/h.jpg' },
+  } });
+  assert.deepEqual(c.platforms.douyin.files, { video: 'v.mp4', 'cover:3:4': 'c/v.jpg', 'cover:4:3': 'c/h.jpg' });
+  assert.deepEqual(c.platforms.bilibili.files, { video: 'v.mp4', cover: 'c/h.jpg' });
+});
+
+test('话题去掉 # 并去重', () => {
+  assert.deepEqual(normalizeTopics(['#科普', ' 科普 ', '##知识', '']), ['科普', '知识']);
+});
+
+test('定时：各种写法', () => {
+  assert.equal(parseSchedule('2026-12-01T20:00:00+08:00'), '2026-12-01T20:00:00+08:00');
+  assert.equal(parseSchedule('2026-12-01 20:00'), '2026-12-01T20:00:00+08:00');
+  assert.equal(parseSchedule('2026-12-01T12:00:00Z'), '2026-12-01T20:00:00+08:00');
+  assert.equal(parseSchedule('2026-12-1 9:05'), '2026-12-01T09:05:00+08:00');
+  assert.equal(parseSchedule('明天'), null);
+  assert.equal(parseSchedule(''), null);
+});
+
+test('定时：平台级覆盖与错误', () => {
+  const c = normalizeConf({ version: 1, video: 'a', schedule: '2026-12-01 20:00', platforms: { douyin: {}, bilibili: { schedule: '2026-12-02 08:00' }, channels: { schedule: 'bad' } } });
+  assert.equal(c.platforms.douyin.schedule, '2026-12-01T20:00:00+08:00');
+  assert.equal(c.platforms.bilibili.schedule, '2026-12-02T08:00:00+08:00');
+  assert.match(c.errors.join(), /channels\.schedule/);
+});
+
+test('北京时间拆分', () => {
+  const p = beijingParts('2026-12-01T20:05:00+08:00');
+  assert.equal(p.dateTime, '2026-12-01 20:05');
+  assert.equal(p.time, '20:05');
+});
+
+
+test('样例配置没有错误', () => {
+  const raw = JSON.parse(readFileSync(new URL('../examples/demo-episode/pub-conf.json', import.meta.url), 'utf8'));
+  const c = normalizeConf(raw);
+  assert.deepEqual(c.errors, []);
+  assert.deepEqual(c.warnings, []);
+  assert.equal(Object.keys(c.platforms).length, 4);
+});
+
+test('Windows 文件夹路径允许末尾带分隔符', async () => {
+  const { normalizePath, checkPath, absolutePath } = await import('../src/sidepanel/folder.js');
+  for (const root of ['C:\\Videos\\', 'C:/Videos/']) {
+    assert.equal(checkPath(root, { name: 'Videos' }), '');
+    assert.equal(absolutePath(root, ['episode'], 'clip.mp4').replaceAll('\\', '/'), 'C:/Videos/episode/clip.mp4');
+  }
+  assert.equal(normalizePath('C:\\'), 'C:\\');
+  assert.equal(normalizePath('/'), '/');
+});

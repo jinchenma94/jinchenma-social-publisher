@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "title": "样例 · 三分钟看懂 pub-conf.json",
+  "video": "成片.mp4",
+  "platforms": {
+    "douyin": {
+      "title": "三分钟看懂发布配置",
+      "description": "这是一份样例配置。\n第二行简介。",
+      "topics": ["效率工具", "自媒体"],
+      "covers": { "3:4": "封面/竖.png", "4:3": "封面/横.png" }
+    },
+    "xiaohongshu": {
+      "title": "三分钟看懂发布配置",
+      "body": "这是一份样例配置。\n第二行正文。",
+      "topics": ["效率工具"],
+      "cover": "封面/竖.png"
+    },
+    "channels": {
+      "shortTitle": "三分钟看懂发布配置",
+      "description": "这是一份样例配置。",
+      "topics": ["效率工具"],
+      "covers": { "3:4": "封面/竖.png", "4:3": "封面/横.png" }
+    },
+    "bilibili": {
+      "title": "三分钟看懂发布配置",
+      "description": "这是一份样例配置。",
+      "tags": ["效率工具", "自媒体"],
+      "cover": "封面/横.png"
+    }
+  }
+}

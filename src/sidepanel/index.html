@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>马上发</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <img src="../../icons/icon48.png" alt="" width="34" height="34"><h1>马上发</h1>
+    <label class="mode">主题 <select id="theme"><option value="light">亮色</option><option value="dark">暗色</option></select></label>
+  </header>
+
+  <details class="card" id="aiGuide" open>
+    <summary>用 AI 准备作品</summary>
+    <p>把提示词发给你常用的 AI，告诉它视频放在哪里、准备发到哪些平台。</p>
+    <button id="copyPrompt">复制给 AI 的提示词</button>
+    <div id="copyStatus" class="hint" role="status"></div>
+  </details>
+
+  <section class="card">
+    <div class="row">
+      <div class="grow">
+        <div class="label">作品文件夹</div>
+        <div id="rootName" class="value">未选择</div>
+      </div>
+      <button id="btnRegrant" class="hidden">重新授权</button>
+      <button id="btnRescan" class="ghost hidden">刷新</button>
+      <button id="btnPick" class="ghost">选择文件夹</button>
+    </div>
+    <label class="field">
+      <span class="label">文件夹完整路径</span>
+      <input id="rootPath" type="text" spellcheck="false" placeholder="比如 /Volumes/NAS/视频导出" />
+    </label>
+    <div id="pathHint" class="hint"></div>
+  </section>
+
+  <section class="card">
+    <div class="label">作品列表</div>
+    <ul id="episodes" class="episodes"><li class="empty">先选择作品文件夹</li></ul>
+  </section>
+
+  <section id="detail" class="card hidden">
+    <div class="row">
+      <div class="grow">
+        <div class="label">已选作品</div>
+        <div id="detailTitle" class="value"></div>
+        <div id="detailDir" class="hint mono"></div>
+      </div>
+      <button id="btnProbe" class="ghost">检查路径</button>
+    </div>
+    <div id="probeResult" class="hint"></div>
+    <ul id="confMessages" class="messages"></ul>
+
+    <div class="label gap">平台</div>
+    <div id="platformPicks" class="picks"></div>
+    <div id="scheduleInfo" class="hint"></div>
+
+    <div class="row gap">
+      <label class="mode">填写方式
+        <select id="mode">
+          <option value="parallel">同时上传</option>
+          <option value="sequential">逐个上传</option>
+        </select>
+      </label>
+      <label class="mode debug-toggle" title="出问题时记下页面结构，结束后可以复制给开发者排查">
+        <input id="debug" type="checkbox" /> 调试日志
+      </label>
+    </div>
+
+    <div class="row gap actions">
+      <button id="btnStart">开始填写</button>
+      <button id="btnStop" class="danger hidden">停止</button>
+      <button id="btnLogin" class="ghost">检查登录</button>
+    </div>
+    <div id="actionResult" class="hint"></div>
+  </section>
+
+  <section id="jobSection" class="hidden">
+    <div class="row job-head">
+      <div class="grow">
+        <div class="label">填写进度</div>
+        <div id="jobTitle" class="value"></div>
+      </div>
+      <div id="jobState" class="hint"></div>
+    </div>
+    <div id="retryError" role="alert"></div>
+    <div id="jobCards"></div>
+    <div id="debugBox" class="card debug hidden">
+      <div class="row">
+        <div class="grow">
+          <div class="label">调试日志</div>
+          <div id="debugSummary" class="hint"></div>
+        </div>
+        <button id="btnCopyDebug">复制日志</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="index.js"></script>
+</body>
+</html>

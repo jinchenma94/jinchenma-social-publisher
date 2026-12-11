@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>侧边栏预览</title>
+  <link rel="stylesheet" href="../../src/sidepanel/style.css" />
+  <style>body { width: 380px; }</style>
+  <script src="chrome-stub.js"></script>
+</head>
+<body>
+  <!-- 用假的任务快照渲染侧边栏，检查状态卡的样子 -->
+  <script type="module">
+    const sample = {
+      title: '第 12 期 · 三分钟看懂 xxx', mode: 'parallel', running: false, finishedAt: Date.now(), request: { debug: true, platforms: {} },
+      debugLog: [{ time: '10:00:00', platform: 'channels', kind: 'step', step: 'location（位置：不显示）', status: 'failed', message: '找不到「位置」设置项', stack: 'Error: …', trace: ['10:00:00 click byText("位置") → 找不到'], snapshot: { url: 'https://channels.weixin.qq.com/…', inputs: [] } }],
+      startedAt: Date.now() - 60000,
+      platforms: {
+        douyin: { id: 'douyin', name: '抖音', status: 'ready', tabId: 1, progress: 100, steps: [
+          { id: 'video', name: '上传视频', status: 'ok' }, { id: 'title', name: '标题', status: 'ok' },
+          { id: 'topics', name: '话题', status: 'ok' }, { id: 'chapters', name: '视频章节：智能生成', status: 'skipped', detail: '平台没有生成章节' } ] },
+        xiaohongshu: { id: 'xiaohongshu', name: '小红书', status: 'uploading', tabId: 2, progress: 46, steps: [
+          { id: 'video', name: '上传视频', status: 'ok' }, { id: 'original', name: '原创声明', status: 'ok' }, { id: 'cover', name: '封面 3:4', status: 'pending' } ] },
+        channels: { id: 'channels', name: '视频号', status: 'check', tabId: 3, progress: 100, steps: [
+          { id: 'video', name: '上传视频', status: 'ok' }, { id: 'location', name: '位置：不显示', status: 'failed', detail: '找不到「位置」设置项，或里面没有「不显示位置」' },
+          { id: 'shortTitle', name: '短标题', status: 'mismatch', detail: '页面上是「视频号短」，配置是「视频号短标题」' } ] },
+        bilibili: { id: 'bilibili', name: 'B 站', status: 'notLoggedIn', tabId: 4, progress: null, detail: '请先在这个标签页登录，然后点「重试」', steps: [
+          { id: 'video', name: '上传视频', status: 'skipped', detail: '未登录' } ] },
+      },
+    };
+    chrome.runtime.sendMessage = async (msg) => (msg.type === 'get-job' ? { ok: true, job: sample } : { ok: true });
+
+    // 假文件夹：examples/demo-episode（没有成片.mp4，用来看「找不到文件」的提示）
+    const file = (name, url) => ({ kind: 'file', name, getFile: async () => new File([await fetch(url).then((r) => r.blob())], name, { lastModified: Date.now() }) });
+    const dir = (name, kids) => ({
+      kind: 'directory', name,
+      async *entries() { for (const k of kids) yield [k.name, k]; },
+      async getDirectoryHandle(n) { const d = kids.find((k) => k.kind === 'directory' && k.name === n); if (!d) throw new Error('NotFound'); return d; },
+      async getFileHandle(n) { const f = kids.find((k) => k.kind === 'file' && k.name === n); if (!f) throw new Error('NotFound'); return f; },
+      queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+    });
+    const base = '../../examples/demo-episode/';
+    const fakeRoot = dir('examples', [dir('demo-episode', [
+      file('pub-conf.json', base + 'pub-conf.json'),
+      dir('封面', [file('竖.png', base + '封面/竖.png'), file('横.png', base + '封面/横.png')]),
+    ])]);
+    window.showDirectoryPicker = async () => fakeRoot;
+    IDBObjectStore.prototype.put = function () { const req = {}; setTimeout(() => req.onsuccess?.()); return req; };
+    const html = await fetch('../../src/sidepanel/index.html').then((r) => r.text());
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script').forEach((s) => s.remove());
+    document.body.innerHTML = doc.body.innerHTML;
+    await import('../../src/sidepanel/index.js');
+  </script>
+</body>
+</html>

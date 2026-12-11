@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pub-conf.schema.json",
+  "title": "pub-conf.json",
+  "description": "每期视频的发布配置，说明见 docs/pub-conf.md",
+  "type": "object",
+  "required": ["version", "platforms"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "title": { "type": "string", "description": "只用于在插件里显示" },
+    "video": { "$ref": "#/$defs/path" },
+    "schedule": { "$ref": "#/$defs/schedule" },
+    "platforms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "douyin": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "video": { "$ref": "#/$defs/path" },
+            "schedule": { "$ref": "#/$defs/schedule" },
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "topics": { "$ref": "#/$defs/words", "maxItems": 5 },
+            "covers": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "3:4": { "$ref": "#/$defs/path" },
+                "4:3": { "$ref": "#/$defs/path" }
+              }
+            },
+            "selfDeclaration": { "enum": ["none"], "default": "none" },
+            "allowSave": { "type": "boolean", "default": false },
+            "chapters": { "enum": ["auto", "off"], "default": "auto" }
+          }
+        },
+        "xiaohongshu": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "video": { "$ref": "#/$defs/path" },
+            "schedule": { "$ref": "#/$defs/schedule" },
+            "title": { "type": "string" },
+            "body": { "type": "string" },
+            "topics": { "$ref": "#/$defs/words" },
+            "cover": { "$ref": "#/$defs/path", "description": "3:4" },
+            "original": { "type": "boolean", "default": true }
+          }
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "video": { "$ref": "#/$defs/path" },
+            "schedule": { "$ref": "#/$defs/schedule" },
+            "covers": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "3:4": { "$ref": "#/$defs/path" },
+                "4:3": { "$ref": "#/$defs/path" }
+              }
+            },
+            "shortTitle": { "type": "string" },
+            "description": { "type": "string" },
+            "topics": { "$ref": "#/$defs/words" },
+            "cover": { "$ref": "#/$defs/path", "description": "3:4" },
+            "location": { "enum": ["hidden"], "default": "hidden" },
+            "original": { "type": "boolean", "default": true },
+            "label": { "enum": ["none"], "default": "none" }
+          }
+        },
+        "youtube": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "video": { "$ref": "#/$defs/path" },
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "cover": { "$ref": "#/$defs/path", "description": "YouTube 专用的 16:9 缩略图路径" },
+            "schedule": { "$ref": "#/$defs/schedule", "description": "在 Studio 手动确认时间" }
+          }
+        },
+        "bilibili": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "video": { "$ref": "#/$defs/path" },
+            "schedule": { "$ref": "#/$defs/schedule" },
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "tags": { "$ref": "#/$defs/words" },
+            "cover": { "$ref": "#/$defs/path", "description": "4:3，16:9 由 B 站自动生成" },
+            "type": { "enum": ["original", "repost"], "default": "original" },
+            "source": { "type": "string" },
+            "category": { "type": "string", "description": "比如 知识、人工智能、科技数码（旧版两级写 知识/科学科普）；不写就用 B 站推荐" },
+            "creationDeclaration": { "enum": ["none"], "default": "none" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "相对于本期目录的路径，用 / 分隔"
+    },
+    "schedule": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{1,2}-\\d{1,2}[T ]\\d{1,2}:\\d{2}(:\\d{2})?(\\.\\d+)?\\s*(Z|[+-]\\d{2}:?\\d{2})?$",
+      "description": "如 2026-12-01T20:00:00+08:00；不带时区按北京时间"
+    },
+    "words": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": "^[^#]" },
+      "uniqueItems": true,
+      "description": "纯文字，不带 #"
+    }
+  }
+}
