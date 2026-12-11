@@ -1,6 +1,6 @@
 """生成插件图标和样例封面（图标缩放需安装 Pillow）。用法：python3 tools/make-images.py"""
 import struct, zlib, os
-from PIL import Image, ImageDraw
+from PIL import Image
 
 def png(path, w, h, pixel):
     rows = b''.join(b'\x00' + b''.join(bytes(pixel(x, y, w, h)) for x in range(w)) for y in range(h))
@@ -13,9 +13,12 @@ def png(path, w, h, pixel):
     open(path, 'wb').write(data)
 
 master = Image.open('tools/logo-master.png').convert('RGBA')
-mask = Image.new('L', master.size)
-ImageDraw.Draw(mask).rounded_rectangle((0, 0, master.width-1, master.height-1), radius=master.width//5, fill=255)
-master.putalpha(mask)
+# 按可见图案取方形画布，让细线在工具栏的小尺寸里也能辨认。
+alpha = master.getchannel('A')
+left, top, right, bottom = alpha.point(lambda a: 255 if a >= 16 else 0).getbbox()
+side = max(right - left, bottom - top)
+cx, cy = (left + right) // 2, (top + bottom) // 2
+master = master.crop((cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side))
 for size in (16, 32, 48, 128):
     extent = 96 if size == 128 else size
     icon = Image.new('RGBA', (size, size))

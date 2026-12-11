@@ -1,11 +1,10 @@
 {
   "manifest_version": 3,
   "name": "马上发",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "将视频、封面和文案填写到抖音、小红书、视频号、B 站和 YouTube 的发布页，由你确认发布。",
   "minimum_chrome_version": "118",
   "permissions": [
-    "sidePanel",
     "debugger",
     "tabs",
     "storage",
@@ -21,9 +20,6 @@
   "background": {
     "service_worker": "src/background/index.js",
     "type": "module"
-  },
-  "side_panel": {
-    "default_path": "src/sidepanel/index.html"
   },
   "action": {
     "default_title": "马上发",

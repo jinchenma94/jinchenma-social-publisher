@@ -1,5 +1,5 @@
 // @ts-check
-// 侧边栏 ↔ 后台的消息类型。
+// 工作页 ↔ 后台的消息类型。
 
 export const MSG = {
   /**
@@ -38,6 +38,6 @@ export const MSG = {
   /** 取当前任务快照。回复：{ ok: true, job: JobSnapshot | null } */
   GET_JOB: 'get-job',
 
-  /** 后台 → 侧边栏：任务状态更新。{ type, job: JobSnapshot } */
+  /** 后台 → 工作页：任务状态更新。{ type, job: JobSnapshot } */
   JOB_UPDATE: 'job-update',
 };

@@ -10,6 +10,23 @@ import { insertText, pressKey, click, hover } from '../cdp/input.js';
 /** @typedef {(h: any, ...args: any[]) => any} PageFn */
 
 export class Page {
+  #nextInteractionAt = 0;
+  interactionWaitMs = 0;
+
+  // 只约束相邻页面动作。页面就绪等待已消耗的时间无需再等一次。
+  /** @template T @param {() => Promise<T>} action */
+  async #interact(action) {
+    const remaining = Math.ceil(this.#nextInteractionAt - performance.now());
+    if (remaining > 0) {
+      this.interactionWaitMs += remaining;
+      await sleep(remaining);
+    }
+    this.signal?.throwIfAborted();
+    const result = await action();
+    if (result !== false) this.#nextInteractionAt = performance.now() + 500 + Math.random() * 500;
+    return result;
+  }
+
   /** @param {number} tabId @param {AbortSignal} [signal] */
   constructor(tabId, signal) {
     this.id = tabId;
@@ -106,26 +123,30 @@ export class Page {
    * @returns {Promise<boolean>} 是否找到并点击了元素
    */
   async click(fn, args = [], { mode = 'auto', climb = false } = {}) {
-    const pos = await evaluate(this.tabId, this.#withElement(fn, args, `
-      if (!el) return null;
-      const target = ${climb ? 'h.clickable(el)' : 'el'};
-      h.keep(target);
-      return h.center(target);
-    `));
-    this.note('click', fn, args, pos ? (pos.hit ? '找到' : '找到但被遮挡，改用 DOM click') : '找不到');
-    if (!pos) return false;
-    if (mode === 'dom' || (mode === 'auto' && !pos.hit)) {
-      // SVG 图标没有 .click()（比如 B 站标签的 ×），改发点击事件
-      await this.run((h) => {
-        const el = h.kept;
-        if (!el) return false;
-        if (typeof el.click === 'function') el.click();
-        else el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
-        return true;
-      });
-    } else {
-      await click(this.tabId, pos.x, pos.y);
-    }
+    const clicked = await this.#interact(async () => {
+      const pos = await evaluate(this.tabId, this.#withElement(fn, args, `
+        if (!el) return null;
+        const target = ${climb ? 'h.clickable(el)' : 'el'};
+        h.keep(target);
+        return h.center(target);
+      `));
+      this.note('click', fn, args, pos ? (pos.hit ? '找到' : '找到但被遮挡，改用 DOM click') : '找不到');
+      if (!pos) return false;
+      if (mode === 'dom' || (mode === 'auto' && !pos.hit)) {
+        // SVG 图标没有 .click()（比如 B 站标签的 ×），改发点击事件
+        await this.run((h) => {
+          const el = h.kept;
+          if (!el) return false;
+          if (typeof el.click === 'function') el.click();
+          else el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
+          return true;
+        });
+      } else {
+        await click(this.tabId, pos.x, pos.y);
+      }
+      return true;
+    });
+    if (!clicked) return false;
     await sleep(250);
     return true;
   }
@@ -136,12 +157,22 @@ export class Page {
    * @param {any[]} [args]
    */
   async hover(fn, args = []) {
-    const pos = await evaluate(this.tabId, this.#withElement(fn, args, `return el ? h.center(el) : null;`));
-    this.note('hover', fn, args, pos ? '找到' : '找不到');
-    if (!pos) return false;
-    await hover(this.tabId, pos.x, pos.y);
+    const hovered = await this.#interact(async () => {
+      const pos = await evaluate(this.tabId, this.#withElement(fn, args, `return el ? h.center(el) : null;`));
+      this.note('hover', fn, args, pos ? '找到' : '找不到');
+      if (!pos) return false;
+      await hover(this.tabId, pos.x, pos.y);
+      return true;
+    });
+    if (!hovered) return false;
     await sleep(300);
     return true;
+  }
+
+  /** @param {PageFn} finder @param {any[]} args */
+  async moveCaretToEnd(finder, args) {
+    return this.#interact(() => evaluate(this.tabId, this.#withElement(finder, args,
+      'if (!el) return false; h.caretToEnd(el); return true;')));
   }
 
   /**
@@ -155,9 +186,9 @@ export class Page {
     const ok = await this.click(fn, args, { mode: 'auto' });
     if (!ok) return false;
     const how = append ? 'h.caretToEnd(el)' : replace ? 'h.selectAll(el)' : 'el.focus()';
-    await evaluate(this.tabId, this.#withElement(fn, args, `if (el) ${how};`));
+    await this.#interact(() => evaluate(this.tabId, this.#withElement(fn, args, `if (el) ${how};`)));
     if (replace && !append && !text) {
-      await pressKey(this.tabId, 'Backspace');
+      await this.key('Backspace');
       return true;
     }
     await this.typeHere(text);
@@ -172,8 +203,8 @@ export class Page {
     this.note('type', null, [], short(text, 60));
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     for (let i = 0; i < lines.length; i++) {
-      if (i > 0) await pressKey(this.tabId, 'Enter');
-      if (lines[i]) await insertText(this.tabId, lines[i]);
+      if (i > 0) await this.key('Enter');
+      if (lines[i]) await this.#interact(() => insertText(this.tabId, lines[i]));
     }
   }
 
@@ -183,16 +214,19 @@ export class Page {
    * @param {number} [delay]
    */
   async typeSlowly(text, delay = 80) {
-    for (const ch of text) {
-      await insertText(this.tabId, ch);
-      await sleep(delay);
-    }
+    if (!text) return;
+    await this.#interact(async () => {
+      for (const ch of text) {
+        await insertText(this.tabId, ch);
+        await sleep(delay);
+      }
+    });
   }
 
   /** @param {'Enter' | 'Escape' | 'Backspace' | 'Space' | 'DocEnd'} name */
   async key(name) {
     this.note('key', null, [], name);
-    await pressKey(this.tabId, name);
+    await this.#interact(() => pressKey(this.tabId, name));
   }
 
   /**
@@ -202,11 +236,13 @@ export class Page {
    * @param {string[]} paths
    */
   async setFiles(fn, args, paths) {
-    const objectId = await getObjectId(this.tabId, this.#expr(fn, args));
-    this.note('setFiles', fn, args, objectId ? paths.map((x) => x.split('/').pop()).join('、') : '找不到上传框');
-    if (!objectId) return false;
-    await send(this.tabId, 'DOM.setFileInputFiles', { objectId, files: paths });
-    return true;
+    return this.#interact(async () => {
+      const objectId = await getObjectId(this.tabId, this.#expr(fn, args));
+      this.note('setFiles', fn, args, objectId ? paths.map((x) => x.split('/').pop()).join('、') : '找不到上传框');
+      if (!objectId) return false;
+      await send(this.tabId, 'DOM.setFileInputFiles', { objectId, files: paths });
+      return true;
+    });
   }
 
   /**

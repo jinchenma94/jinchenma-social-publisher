@@ -244,10 +244,7 @@ export default {
       async run({ page, fields }) {
         // 视频号输入「#话题」加空格就会自动识别为话题，不用选联想
         await page.click(editor, []);
-        await page.run((h) => {
-          const ed = h.qv('.input-editor') || h.qsa('[contenteditable=true],[contenteditable=""]').find(h.visible);
-          if (ed) h.caretToEnd(ed);
-        });
+        await page.moveCaretToEnd(editor, []);
         for (const t of fields.topics) {
           await page.typeHere(` #${t}`);
           await page.key('Space');
@@ -281,50 +278,13 @@ export default {
       check: ({ page }) => settingShows(page, ['位置', '所在位置'], '不显示位置'),
     },
     {
-      id: 'original',
-      name: '声明原创',
-      // 视频传完之后才出现「声明原创」，所以放到上传完成之后
-      phase: 'afterUpload',
-      timeout: 60000,
-      when: ({ fields }) => (fields.original ? null : '配置里关闭了声明原创'),
-      async run({ page }) {
-        // 视频太短时视频号不提供「声明原创」：找不到就跳过并说明
-        if (!(await page.waitFor(originalBox, [], { timeout: 20000 }))) return skipped('页面上没有「声明原创」（视频太短，或者这个账号没开通原创功能）', { snap: true });
-        if (!(await page.run(originalOn))) {
-          await page.click(originalBox, [], { climb: true });
-          await sleep(600);
-        }
-        // 勾上后会弹框：勾「我已阅读并同意」→ 点「声明原创」。有时会连着弹两层，所以最多走 3 轮
-        for (let round = 0; round < 3; round++) {
-          if (!(await page.waitFor((h) => !!h.dialog(), [], { timeout: round ? 2500 : 4000 }))) break;
-          const head = await page.run((h) => h.text(h.dialog()).slice(0, 40));
-          if (!(await page.run(agreeOn))) {
-            await page.click(agreeBox, [], { mode: 'dom' });
-            // 若原生控件没有响应，尝试点击可见的标签外壳。
-            if (!(await page.waitFor(agreeOn, [], { timeout: 1500 }))) await page.click(agreeBox, [], { climb: true });
-            if (!(await page.waitFor(agreeOn, [], { timeout: 1500 }))) fail(`原创弹窗里的「我已阅读并同意」勾不上（弹窗：${head}）`);
-          }
-          // 勾完同意后按钮才会变亮
-          if (!(await page.waitFor(declareButton, [], { timeout: 5000 }))) fail(`原创弹窗里的「声明原创」按钮一直是灰的或者找不到（弹窗：${head}）`);
-          await page.click(declareButton, [], { mode: 'mouse' });
-          // 等这一层弹窗关掉或换成下一层
-          await page.waitFor((h, prev) => { const d = h.dialog(); return !d || h.text(d).slice(0, 40) !== prev; }, [head], { timeout: 5000 });
-          await sleep(500);
-        }
-        if (!(await page.run(originalOn))) fail('走完原创弹窗后，「声明原创」还是没勾上');
-      },
-      async check({ page }) {
-        const on = await page.run(originalOn);
-        return on ? { ok: true } : { ok: false, detail: '「声明原创」没有勾上' };
-      },
-    },
-    {
       id: 'label',
-      name: '视频标注：无需标注',
-      async run({ page }) {
-        await selectSetting(page, ['视频标注', '内容标注', '标注'], '无需标注', { exact: false });
+      name: '视频标注',
+      when: ({ fields }) => fields.label === 'manual' ? '请在平台手动选择' : fields.label == null ? '保持网页现有选项' : null,
+      async run({ page, fields }) {
+        await selectSetting(page, ['视频标注', '内容标注', '标注'], fields.label === 'none' ? '无需标注' : fields.label, { exact: false });
       },
-      check: ({ page }) => settingShows(page, ['视频标注', '内容标注', '标注'], '无需标注'),
+      check: ({ page, fields }) => settingShows(page, ['视频标注', '内容标注', '标注'], fields.label === 'none' ? '无需标注' : fields.label),
     },
     {
       id: 'schedule',
@@ -348,5 +308,45 @@ export default {
     },
     coverStep('horizontalCover', '4:3'),
     coverStep('cover', '3:4'),
+    {
+      id: 'original',
+      name: '声明原创',
+      // 视频传完之后才出现「声明原创」，所以放到上传完成之后
+      phase: 'afterUpload',
+      timeout: 60000,
+      when: ({ fields }) => fields.original ? null : fields.original === false ? '已设置为跳过原创声明' : '保持网页现有选项',
+      async run({ page }) {
+        // 视频太短时视频号不提供「声明原创」：找不到就跳过并说明
+        if (!(await page.waitFor(originalBox, [], { timeout: 20000 }))) return skipped('页面上没有「声明原创」（视频太短，或者这个账号没开通原创功能）', { snap: true });
+        if (!(await page.run(originalOn))) {
+          await page.click(originalBox, [], { climb: true });
+          await sleep(600);
+        }
+        // 勾上后会弹框：勾「我已阅读并同意」→ 点「声明原创」。有时会连着弹两层，所以最多走 3 轮
+        for (let round = 0; round < 3; round++) {
+          if (!(await page.waitFor((h) => !!h.dialog(), [], { timeout: round ? 2500 : 4000 }))) break;
+          const dialogText = await page.run((h) => h.text(h.dialog()));
+          if (!/原创/.test(dialogText)) return skipped('请在平台检查弹窗');
+          const head = dialogText.slice(0, 40);
+          if (!(await page.run(agreeOn))) {
+            await page.click(agreeBox, [], { mode: 'dom' });
+            // 若原生控件没有响应，尝试点击可见的标签外壳。
+            if (!(await page.waitFor(agreeOn, [], { timeout: 1500 }))) await page.click(agreeBox, [], { climb: true });
+            if (!(await page.waitFor(agreeOn, [], { timeout: 1500 }))) fail(`原创弹窗里的「我已阅读并同意」勾不上（弹窗：${head}）`);
+          }
+          // 勾完同意后按钮才会变亮
+          if (!(await page.waitFor(declareButton, [], { timeout: 5000 }))) fail(`原创弹窗里的「声明原创」按钮一直是灰的或者找不到（弹窗：${head}）`);
+          await page.click(declareButton, [], { mode: 'mouse' });
+          // 等这一层弹窗关掉或换成下一层
+          await page.waitFor((h, prev) => { const d = h.dialog(); return !d || h.text(d).slice(0, 40) !== prev; }, [head], { timeout: 5000 });
+          await sleep(500);
+        }
+        if (!(await page.run(originalOn))) fail('走完原创弹窗后，「声明原创」还是没勾上');
+      },
+      async check({ page }) {
+        const on = await page.run(originalOn);
+        return on ? { ok: true } : { ok: false, detail: '「声明原创」没有勾上' };
+      },
+    },
   ],
 };

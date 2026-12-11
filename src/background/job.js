@@ -4,14 +4,14 @@
 import { ADAPTERS } from '../platforms/index.js';
 import { Page, sleep } from '../platforms/page.js';
 import { detach } from '../cdp/session.js';
-import { checkSchedule } from '../conf/schedule-limits.js';
+import { checkSchedule, SCHEDULE_LIMITS } from '../conf/schedule-limits.js';
 import { STEP, PLATFORM, PLATFORM_FINAL, PLATFORM_LABEL } from '../shared/status.js';
 import { openBackgroundTab } from './tabs.js';
 import { pageSnapshot, keywordsOf } from '../platforms/debug-snapshot.js';
 import { closeLeftoverDialogs } from '../platforms/steps.js';
 
 /**
- * 侧边栏发来的任务。
+ * 工作页发来的任务。
  * @typedef {object} JobRequest
  * @property {string} title
  * @property {'parallel' | 'sequential'} mode
@@ -334,9 +334,6 @@ async function runPlatform(platformId, { reuseTab = null } = {}) {
   }
 }
 
-const STEP_PAUSE_MIN = 500;
-const STEP_PAUSE_MAX = 1000;
-
 /**
  * 执行一步并校验，结果写进状态。
  * @param {PlatformState} st
@@ -352,10 +349,8 @@ async function runStep(st, step, ctx) {
   if (missing) return setStep(s, STEP.FAILED, missing);
   if (step.id === 'schedule' && ctx.schedule) {
     const problem = checkSchedule(st.id, ctx.schedule);
-    if (problem) return setStep(s, STEP.FAILED, problem);
+    if (problem && SCHEDULE_LIMITS[st.id]?.verified) return setStep(s, STEP.FAILED, problem);
   }
-  // 每步之间随机停 0.5–1 秒，操作节奏更接近人手
-  await sleep(STEP_PAUSE_MIN + Math.random() * (STEP_PAUSE_MAX - STEP_PAUSE_MIN));
   setStep(s, STEP.RUNNING);
   // 一步做完再做下一步：上一步要是留下了弹窗（比如失败时没关），先关掉，免得挡住这一步
   // YouTube 的整张填写表单都在上传弹窗里。
@@ -367,7 +362,9 @@ async function runStep(st, step, ctx) {
   let error = null;
   let wantSnap = false;
   try {
-    const r = (await withTimeout(step.run(ctx), step.timeout || DEFAULT_STEP_TIMEOUT, ctx.page.signal)) || {};
+    const priorWait = ctx.page.interactionWaitMs;
+    const r = (await withTimeout(step.run(ctx), step.timeout || DEFAULT_STEP_TIMEOUT, ctx.page.signal,
+      () => ctx.page.interactionWaitMs - priorWait)) || {};
     if (r.status === 'skipped') { setStep(s, STEP.SKIPPED, r.detail); wantSnap = !!r.snap; }
     else if (step.check) {
       await sleep(300);
@@ -590,9 +587,16 @@ function changed() {
  * @param {number} ms
  * @returns {Promise<T>}
  */
-function withTimeout(promise, ms, signal) {
+function withTimeout(promise, ms, signal, interactionWait = () => 0) {
+  const deadline = performance.now() + ms;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`超时（${Math.round(ms / 1000)} 秒）`)), ms);
+    let timer = setTimeout(checkDeadline, ms);
+    function checkDeadline() {
+      // 插件主动留出的交互间隔不占用平台响应的超时预算。
+      const remaining = deadline + interactionWait() - performance.now();
+      if (remaining > 0) timer = setTimeout(checkDeadline, Math.ceil(remaining));
+      else reject(new Error(`超时（${Math.round(ms / 1000)} 秒）`));
+    }
     untilStopped(promise, signal).then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
   });
 }

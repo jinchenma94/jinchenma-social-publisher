@@ -1,5 +1,5 @@
 // @ts-check
-import { fail, fillText, readText, compareText } from './steps.js';
+import { skipped, fail, fillText, readText, compareText } from './steps.js';
 import { beijingParts } from '../conf/load.js';
 
 const videoInput = (h) => document.querySelector('input[type=file][name=Filedata]') || h.qs('ytcp-uploads-file-picker input[type=file],input[type=file][accept*="video"]');
@@ -80,7 +80,7 @@ export default {
       id: 'schedule', name: '定时发布',
       when: ({ schedule }) => schedule ? null : '没有设置定时',
       async run({ schedule }) {
-        fail(`请在 YouTube 可见性页面手动设置北京时间 ${beijingParts(schedule).dateTime}`);
+        return skipped(`请在 YouTube Studio 手动设置定时（北京时间 UTC+8） ${beijingParts(schedule).dateTime}`);
       },
     },
   ],

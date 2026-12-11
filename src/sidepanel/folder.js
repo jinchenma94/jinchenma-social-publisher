@@ -6,7 +6,7 @@ import { idbGet, idbSet } from '../shared/idb.js';
 const HANDLE_KEY = 'rootHandle';
 const PATH_KEY = 'rootPath';
 export const CONF_NAME = 'pub-conf.json';
-const MAX_DEPTH = 3;
+
 
 /**
  * @typedef {object} Episode
@@ -60,7 +60,7 @@ export async function savePath(path) {
 
 /** 去掉首尾空白和末尾的斜杠（根目录 "/" 除外）。 @param {string} path */
 export function normalizePath(path) {
-  const p = path.trim();
+  const p = path.trim().replace(/^"(.*)"$/, '$1');
   if (/^[A-Za-z]:[\\/]/.test(p)) {
     return p.slice(0, 3) + p.slice(3).replace(/[\\/]+$/, '');
   }
@@ -75,7 +75,7 @@ export function normalizePath(path) {
 export function checkPath(path, handle) {
   const p = normalizePath(path);
   if (!p) return '还没有填本机路径';
-  if (!p.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(p)) return '要填绝对路径，比如 /Volumes/NAS/视频导出';
+  if (!p.startsWith('/') && !/^\\\\[^\\]+\\[^\\]+/.test(p) && !/^[A-Za-z]:[\\/]/.test(p)) return '请粘贴所选作品文件夹的完整路径';
   if (handle) {
     const last = p.split(/[\\/]/).pop();
     if (last !== handle.name) return `路径最后一级是「${last}」，但选中的文件夹叫「${handle.name}」`;
@@ -94,44 +94,21 @@ export function absolutePath(rootPath, segments, fileName) {
   return [normalizePath(rootPath), ...segments, fileName].join(sep);
 }
 
-/**
- * 从根目录往下找所有含 pub-conf.json 的目录，按修改时间倒序。
- * 找到 pub-conf.json 的目录不再往下找。
- * @param {FileSystemDirectoryHandle} root
- * @returns {Promise<Episode[]>}
- */
-export async function scanEpisodes(root) {
-  /** @type {Episode[]} */
-  const out = [];
-  /** @param {FileSystemDirectoryHandle} dir @param {string[]} segments */
-  async function walk(dir, segments) {
-    /** @type {FileSystemFileHandle | null} */
-    let confHandle = null;
-    /** @type {[string, FileSystemDirectoryHandle][]} */
-    const subdirs = [];
-    // @ts-ignore entries() 在 Chrome 里可用
-    for await (const [name, h] of dir.entries()) {
-      if (name.startsWith('.')) continue;
-      if (h.kind === 'file' && name === CONF_NAME) confHandle = h;
-      else if (h.kind === 'directory') subdirs.push([name, h]);
-    }
-    if (confHandle) {
-      const file = await confHandle.getFile();
-      /** @type {Episode} */
-      const ep = { segments, handle: dir, mtime: file.lastModified, confSize: file.size };
-      try {
-        ep.conf = JSON.parse(await file.text());
-      } catch (e) {
-        ep.error = `${CONF_NAME} 不是合法的 JSON：${/** @type {Error} */ (e).message}`;
-      }
-      out.push(ep);
-      return;
-    }
-    if (segments.length >= MAX_DEPTH) return;
-    for (const [name, h] of subdirs) await walk(h, [...segments, name]);
+/** 只读取用户所选目录中的作品清单。 @param {FileSystemDirectoryHandle} root */
+export async function readEpisode(root) {
+  let file;
+  try {
+    file = await (await root.getFileHandle(CONF_NAME)).getFile();
+  } catch (e) {
+    if (e.name === 'NotFoundError') return null;
+    throw e;
   }
-  await walk(root, []);
-  return out.sort((a, b) => b.mtime - a.mtime);
+  const episode = { handle: root, segments: [], mtime: file.lastModified, confSize: file.size };
+  try {
+    return { ...episode, conf: JSON.parse(await file.text()) };
+  } catch {
+    return { ...episode, error: '发布配置格式有误，请让 AI 检查 pub-conf.json。' };
+  }
 }
 
 /**

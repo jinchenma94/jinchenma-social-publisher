@@ -4,19 +4,63 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>马上发</title>
+  <link rel="icon" href="../../icons/icon32.png">
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header>
-    <img src="../../icons/icon48.png" alt="" width="34" height="34"><h1>马上发</h1>
-    <label class="mode">主题 <select id="theme"><option value="light">亮色</option><option value="dark">暗色</option></select></label>
+    <img src="../../icons/icon48.png" alt="" width="34" height="34"><h1>马上发</h1><span id="version" class="label"></span>
+    <label class="theme-switch">
+      <input id="theme" type="checkbox" role="switch" aria-label="暗色主题">
+      <span class="theme-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </span>
+      <span class="theme-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M20.9 14.4A9 9 0 0 1 9.6 3.1a9 9 0 1 0 11.3 11.3Z"/></svg>
+      </span>
+    </label>
   </header>
+  <main id="workspace">
 
-  <details class="card" id="aiGuide" open>
-    <summary>用 AI 准备作品</summary>
-    <p>把提示词发给你常用的 AI，告诉它视频放在哪里、准备发到哪些平台。</p>
-    <button id="copyPrompt">复制给 AI 的提示词</button>
+  <section class="card" id="aiGuide" aria-labelledby="aiGuideTitle">
+    <h2 id="aiGuideTitle">用 AI 准备作品</h2>
+    <p>点击下方按钮复制提示词，粘贴给你的 Agent，让它帮你生成自动分发配置文件（pub-conf.json）。</p>
+    <button id="copyPrompt" type="button">复制提示词</button>
     <div id="copyStatus" class="hint" role="status"></div>
+  </section>
+
+  <details class="card settings">
+    <summary>设置</summary>
+    <div class="preferences">
+      <p class="hint">这里的设置用于每次填写。作品配置单独指定的选项优先。</p>
+      <fieldset><legend>抖音</legend>
+        <label class="switch-row">允许保存 <input class="switch" type="checkbox" role="switch" data-platform="douyin" data-field="allowSave"></label>
+        <label class="switch-row">智能章节 <input class="switch" type="checkbox" role="switch" data-platform="douyin" data-field="chapters" data-on="auto" data-off="off"></label>
+        <label class="switch-row">自主声明
+          <select data-platform="douyin" data-field="selfDeclaration"><option value="none">无需添加</option></select>
+        </label>
+      </fieldset>
+      <fieldset><legend>小红书</legend>
+        <label class="switch-row">声明原创并确认须知 <input class="switch" type="checkbox" role="switch" data-platform="xiaohongshu" data-field="original"></label>
+      </fieldset>
+      <fieldset><legend>视频号</legend>
+        <label class="switch-row">声明原创并确认须知 <input class="switch" type="checkbox" role="switch" data-platform="channels" data-field="original"></label>
+        <label class="switch-row">视频标注
+          <select data-platform="channels" data-field="label"><option value="none">无需添加</option></select>
+        </label>
+      </fieldset>
+      <fieldset><legend>B 站</legend>
+        <label class="switch-row">作品为转载 <input class="switch" type="checkbox" role="switch" data-platform="bilibili" data-field="type" data-on="repost" data-off="original"></label>
+        <label class="switch-row">创作声明
+          <select data-platform="bilibili" data-field="creationDeclaration"><option value="none">无需添加</option></select>
+        </label>
+      </fieldset>
+    </div>
+    <label class="switch-row developer-setting">
+      <span>开发者模式 <span id="developerDescription" class="label">记录日志，方便提交 Issue 排查错误</span></span>
+      <input id="developerMode" class="switch" type="checkbox" role="switch" aria-label="开发者模式" aria-describedby="developerDescription">
+    </label>
+    <div id="developerHint" class="hint hidden">下次开始填写时记录调试日志，可在填写进度下方复制。</div>
   </details>
 
   <section class="card">
@@ -27,19 +71,19 @@
       </div>
       <button id="btnRegrant" class="hidden">重新授权</button>
       <button id="btnRescan" class="ghost hidden">刷新</button>
-      <button id="btnPick" class="ghost">选择文件夹</button>
+      <button id="btnPick" class="ghost">选择本地文件夹</button>
     </div>
     <label class="field">
       <span class="label">文件夹完整路径</span>
-      <input id="rootPath" type="text" spellcheck="false" placeholder="比如 /Volumes/NAS/视频导出" />
+      <input id="rootPath" type="text" spellcheck="false" placeholder="粘贴所选文件夹的完整路径" />
     </label>
+    <details class="hint"><summary>怎么复制文件夹路径？</summary>
+      Mac：在访达选中文件夹，按 ⌥⌘C。Windows：右键文件夹，选择「复制文件地址」。
+    </details>
     <div id="pathHint" class="hint"></div>
   </section>
 
-  <section class="card">
-    <div class="label">作品列表</div>
-    <ul id="episodes" class="episodes"><li class="empty">先选择作品文件夹</li></ul>
-  </section>
+  <p id="episodes" class="hint" role="status"></p>
 
   <section id="detail" class="card hidden">
     <div class="row">
@@ -57,17 +101,13 @@
     <div id="platformPicks" class="picks"></div>
     <div id="scheduleInfo" class="hint"></div>
 
-    <div class="row gap">
-      <label class="mode">填写方式
-        <select id="mode">
-          <option value="parallel">同时上传</option>
-          <option value="sequential">逐个上传</option>
-        </select>
-      </label>
-      <label class="mode debug-toggle" title="出问题时记下页面结构，结束后可以复制给开发者排查">
-        <input id="debug" type="checkbox" /> 调试日志
-      </label>
-    </div>
+    <fieldset class="upload-options gap">
+      <legend class="label">上传方式</legend>
+      <div class="upload-segments">
+        <label><input id="parallel" type="radio" name="uploadMode" value="parallel" checked><span>同时上传</span></label>
+        <label><input id="sequential" type="radio" name="uploadMode" value="sequential"><span>逐个上传</span></label>
+      </div>
+    </fieldset>
 
     <div class="row gap actions">
       <button id="btnStart">开始填写</button>
@@ -93,11 +133,18 @@
           <div class="label">调试日志</div>
           <div id="debugSummary" class="hint"></div>
         </div>
-        <button id="btnCopyDebug">复制日志</button>
+        <button id="btnCopyDebug">复制精简日志</button>
       </div>
+      <details id="fullLog"><summary>预览完整日志</summary>
+        <p>包含作品文案、文件名和出错页面的信息。请检查后再分享。</p>
+        <textarea id="logPreview" readonly aria-label="完整日志预览"></textarea>
+        <button id="copyFull">复制完整日志</button>
+      </details>
     </div>
   </section>
 
+
+  </main>
   <script type="module" src="index.js"></script>
 </body>
 </html>

@@ -123,15 +123,17 @@ export default {
     },
     {
       id: 'selfDeclaration',
-      name: '自主声明：无需添加',
-      async run({ page }) {
-        await selectSetting(page, ['自主声明'], '无需添加自主声明', { exact: false });
+      name: '自主声明',
+      when: ({ fields }) => fields.selfDeclaration === 'manual' ? '请在平台手动选择' : fields.selfDeclaration == null ? '保持网页现有选项' : null,
+      async run({ page, fields }) {
+        await selectSetting(page, ['自主声明'], fields.selfDeclaration === 'none' ? '无需添加自主声明' : fields.selfDeclaration, { exact: false });
       },
-      check: ({ page }) => settingShows(page, ['自主声明'], '无需添加自主声明'),
+      check: ({ page, fields }) => settingShows(page, ['自主声明'], fields.selfDeclaration === 'none' ? '无需添加自主声明' : fields.selfDeclaration),
     },
     {
       id: 'allowSave',
       name: '保存权限',
+      when: ({ fields }) => fields.allowSave === 'manual' ? '请在平台手动选择' : fields.allowSave == null ? '保持网页现有选项' : null,
       async run({ page, fields }) {
         await chooseOption(page, '保存权限', fields.allowSave ? '允许' : '不允许');
       },

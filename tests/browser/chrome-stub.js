@@ -93,7 +93,7 @@
       remove: async () => {},
     },
     runtime: { getURL: (p) => p, getManifest: () => ({ version: '0.0.0-mock' }), getPlatformInfo: async () => ({}), onMessage: listener(), sendMessage: async () => {} },
-    storage: { session: { get: async () => ({}), set: async () => {} }, local: { get: async () => ({}), set: async () => {} } },
-    windows: { update: async () => {} },
+    storage: { session: { get: async () => ({}), set: async () => {} }, local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
+    windows: { getLastFocused: async () => ({ id: 1 }), update: async () => {} },
   };
 })();

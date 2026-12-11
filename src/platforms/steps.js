@@ -214,7 +214,7 @@ export async function addTopicsBySuggestion(page, editorFinder, args, topics, { 
     if (!ok) fail('找不到正文编辑器');
     // 上面的鼠标点击落在编辑器中间，光标在文案中间。富文本编辑器（如抖音 editor-kit）有自己的光标，
     // 只改 DOM 选区它不会马上同步，紧接着输入就会插到点击处。所以改完选区再按一次原生的「移到末尾」，并等它同步。
-    await page.run(finderCaretToEnd(editorFinder), ...args);
+    await page.moveCaretToEnd(editorFinder, args);
     await sleep(100);
     await page.key('DocEnd');
     await sleep(150);
@@ -231,12 +231,6 @@ export async function addTopicsBySuggestion(page, editorFinder, args, topics, { 
     }
   }
   return missing;
-}
-
-/** @param {(h: any, ...a: any[]) => any} editorFinder */
-function finderCaretToEnd(editorFinder) {
-  const src = `(h, ...a) => { const el = (${editorFinder.toString()})(h, ...a); if (el) h.caretToEnd(el); return !!el; }`;
-  return /** @type {any} */ ({ toString: () => src });
 }
 
 /**

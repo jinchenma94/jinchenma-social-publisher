@@ -4,18 +4,20 @@ import { readFileSync } from 'node:fs';
 import { normalizeConf, parseSchedule, beijingParts, normalizeTopics } from '../src/conf/load.js';
 
 test('最小配置：补全默认值', () => {
-  const c = normalizeConf({ version: 1, video: 'a.mp4', platforms: { douyin: { title: 't' }, channels: {} } });
+  const c = normalizeConf({ version: 1, video: 'a.mp4', platforms: { douyin: { title: 't' }, channels: {}, xiaohongshu: {} } });
   assert.deepEqual(c.errors, []);
   assert.equal(c.platforms.douyin.fields.allowSave, false);
   assert.equal(c.platforms.douyin.fields.selfDeclaration, 'none');
   assert.equal(c.platforms.douyin.fields.chapters, 'auto');
   assert.equal(c.platforms.channels.fields.location, 'hidden');
   assert.equal(c.platforms.channels.fields.original, true);
+  assert.equal(c.platforms.channels.fields.label, 'none');
+  assert.equal(c.platforms.xiaohongshu.fields.original, true);
   assert.equal(c.platforms.douyin.files.video, 'a.mp4');
   assert.equal(c.platforms.douyin.enabled, true);
 });
 
-test('B 站默认自制、分区为空', () => {
+test('B 站默认自制、无需标注，分区留空', () => {
   const c = normalizeConf({ version: 1, video: 'a.mp4', platforms: { bilibili: {} } });
   assert.equal(c.platforms.bilibili.fields.type, 'original');
   assert.equal(c.platforms.bilibili.fields.category, '');
@@ -102,4 +104,43 @@ test('Windows 文件夹路径允许末尾带分隔符', async () => {
   }
   assert.equal(normalizePath('C:\\'), 'C:\\');
   assert.equal(normalizePath('/'), '/');
+});
+
+test('作品选项优先于平台偏好，原创声明只使用 original 字段', () => {
+  const raw = {version: 1, video: 'a.mp4', platforms: {douyin: {allowSave: false}, channels: {confirmOriginalTerms: true}}};
+  const conf = normalizeConf(raw, {douyin: {allowSave: true, chapters: 'auto'}, channels: {original: true}});
+  assert.equal(conf.platforms.douyin.fields.allowSave, false);
+  assert.equal(conf.platforms.douyin.fields.chapters, 'auto');
+  assert.equal(conf.platforms.channels.fields.original, true);
+  assert.equal(conf.platforms.channels.fields.confirmOriginalTerms, undefined);
+});
+
+test('只在所选文件夹本层读取清单', async () => {
+  const {readEpisode} = await import('../src/sidepanel/folder.js');
+  assert.equal(await readEpisode({getFileHandle: async () => {throw new DOMException('', 'NotFoundError')}}), null);
+});
+
+test('精简日志不包含文案、路径或页面快照', async () => {
+  const {buildBriefReport} = await import('../src/shared/debug-report.js');
+  const text = buildBriefReport({title: '私人文案', platforms: {douyin: {name: '抖音', status: 'check',
+    steps: [{name: '上传视频', status: 'failed', detail: '文件夹里找不到：私人文案.mp4'}]}}});
+  assert.match(text, /素材缺失/);
+  assert.doesNotMatch(text, /私人文案/);
+});
+
+test('保留网页选项时跳过该项，作品仍可单独覆盖', () => {
+  const raw = { version: 1, video: 'a.mp4', platforms: { channels: { label: 'none' } } };
+  const c = normalizeConf(raw, { channels: { original: 'keep', label: 'keep' } });
+  assert.equal(c.platforms.channels.fields.original, undefined);
+  assert.equal(c.platforms.channels.fields.label, 'none');
+});
+
+test('Issue 摘要保留错误发生位置、阶段和耗时，同时省略原始内容', async () => {
+  const {buildBriefReport} = await import('../src/shared/debug-report.js');
+  const text = buildBriefReport({mode: 'sequential', platforms: {channels: {name: '视频号', status: 'check', steps: []}},
+    debugLog: [{platform: 'channels', time: '12:34:56', kind: 'step', step: 'original（声明原创）', status: 'failed',
+      message: '找不到：私人文案', ms: 1200, stack: 'Error: 私人文案\n at chrome-extension://aaa/src/platforms/channels.js:38:4',
+      snapshot: {url: 'https://private.example/'}}]}, {version: '0.0.1', userAgent: 'Chrome/145.0'});
+  for (const token of ['0.0.1', 'Chrome/145.0', '逐个上传', '12:34:56', 'original', '未找到页面控件', '1200 ms', 'src/platforms/channels.js:38:4']) assert.ok(text.includes(token));
+  assert.doesNotMatch(text, /private.example|私人文案|chrome-extension/);
 });

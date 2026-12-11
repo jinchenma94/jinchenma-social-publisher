@@ -5,11 +5,10 @@ import assert from 'node:assert/strict';
 const listener = { addListener() {} };
 globalThis.chrome = {
   debugger: { onDetach: listener, onEvent: listener, attach: async () => {}, detach: async () => {}, sendCommand: async () => ({}) },
-  sidePanel: { setPanelBehavior: async () => {} },
   storage: { session: { get: async () => ({}), set: async () => {} }, local: { get: async () => ({}), set: async () => {} } },
   runtime: { onMessage: listener, sendMessage: async () => {}, getURL: (p) => p, getPlatformInfo: async () => ({}) },
   notifications: { onClicked: listener, create: async () => {} },
-  action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
+  action: { onClicked: listener, setBadgeText() {}, setBadgeBackgroundColor() {} },
   tabs: { onUpdated: listener, create: async () => ({}), get: async () => ({}), update: async () => ({}), query: async () => [], remove: async () => {} },
   windows: { update: async () => {} },
 };

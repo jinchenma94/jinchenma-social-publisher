@@ -39,13 +39,27 @@ export const DEFAULTS = {
   },
 };
 
+const PREFERENCE_FIELDS = {
+  douyin: ['selfDeclaration', 'allowSave', 'chapters'],
+  xiaohongshu: ['original'],
+  channels: ['original', 'label'],
+  bilibili: ['type', 'creationDeclaration'],
+  youtube: [],
+};
+
 /** 每个平台允许的取值 */
+export const DECLARATION_OPTIONS = {
+  douyin: ["内容由AI生成", "内容为个人观点或见解", "内容为转载信息", "内容含营销推广信息", "虚构演绎，仅供娱乐"],
+  channels: ["含AI生成内容", "内容为虚构剧情，仅供娱乐", "个人观点，仅供参考", "内容包含营销广告", "内容为自行拍摄", "内容为转载"],
+  bilibili: ["含AI生成内容", "含虚构演绎内容", "内容含营销信息", "个人观点，仅供参考", "内容为转载"],
+};
+
 const ENUMS = {
   youtube: {},
-  douyin: { selfDeclaration: ['none'], chapters: ['auto', 'off'] },
+  douyin: { selfDeclaration: ['none', 'manual', ...DECLARATION_OPTIONS.douyin], chapters: ['auto', 'off'] },
   xiaohongshu: {},
-  channels: { location: ['hidden'], label: ['none'] },
-  bilibili: { type: ['original', 'repost'], creationDeclaration: ['none'] },
+  channels: { location: ['hidden'], label: ['none', 'manual', ...DECLARATION_OPTIONS.channels] },
+  bilibili: { type: ['original', 'repost'], creationDeclaration: ['none', 'manual', ...DECLARATION_OPTIONS.bilibili] },
 };
 
 /** 每个平台用到的文件字段 */
@@ -83,7 +97,7 @@ const COMMON_KEYS = ['enabled', 'video', 'schedule'];
  * @param {any} raw 解析后的 pub-conf.json
  * @returns {NormalizedConf}
  */
-export function normalizeConf(raw) {
+export function normalizeConf(raw, preferences = {}) {
   /** @type {string[]} */
   const errors = [];
   /** @type {string[]} */
@@ -126,9 +140,15 @@ export function normalizeConf(raw) {
     const defaults = /** @type {Record<string, any>} */ (DEFAULTS[pid]);
     /** @type {Record<string, any>} */
     const fields = structuredClone(defaults);
+    // 作品配置覆盖本机偏好，本机偏好覆盖插件默认值。
+    for (const key of PREFERENCE_FIELDS[pid] || []) {
+      const preference = preferences[pid]?.[key];
+      if (preference === 'keep') delete fields[key];
+      else if (preference !== undefined) fields[key] = preference;
+    }
     for (const [k, v] of Object.entries(value)) {
       if (COMMON_KEYS.includes(k)) continue;
-      if (!(k in defaults)) {
+      if (!Object.hasOwn(defaults, k)) {
         warnings.push(`${where}：忽略了不认识的字段 ${k}`);
         continue;
       }

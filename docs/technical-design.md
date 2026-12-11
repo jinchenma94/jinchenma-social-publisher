@@ -1,6 +1,6 @@
 # 技术方案
 
-> 状态：草案 v0.1（2026-11-25）
+> 状态：初版设计草案（2026-11-25）。1.0.0 的平台范围与操作步骤见[当前使用指南](../README.md)。
 > 协议：MIT
 
 ## 1. 目标与范围
@@ -24,9 +24,9 @@
   └─ 按 docs/pub-conf.md 生成 pub-conf.json，和成片、封面放在同一期目录里
                 │
                 ▼
-插件侧边栏
-  ① 选择成品根目录（文件夹授权）+ 填写这个目录在本机的绝对路径（只填一次）
-  ② 列出根目录下所有带 pub-conf.json 的期 → 选一期
+插件工作页
+  ① 选择本期作品文件夹（文件夹授权）+ 填写这个目录在本机的绝对路径（只填一次）
+  ② 读取当前目录的 pub-conf.json，自动载入作品
   ③ 勾选平台、选择「并行 / 逐个」→ 开始填写
                 │
                 ▼
@@ -53,7 +53,7 @@ Chrome 不会把所选文件夹的绝对路径告诉插件，所以两样都需�
 - 文件夹授权（`FileSystemDirectoryHandle`）存到 IndexedDB；浏览器重启后只需点一次「重新授权」。
 - 绝对路径存到 `chrome.storage.local`，只填一次。
 - **自动核对路径**：检查路径最后一级目录名和所选文件夹名是否一致；开始填写前，用 CDP 把一个已知文件交给隐藏的 `<input type=file>` 试一下，确认路径确实存在。不一致就立刻提示。
-- 扫描规则：从根目录往下最多 3 层，凡是含 `pub-conf.json` 的目录都算一期；按修改时间倒序排列。
+- 扫描规则：只读取所选最终作品目录本层的 `pub-conf.json`，找到后自动选中。
 
 ## 4. `pub-conf.json` 规范
 
@@ -76,16 +76,16 @@ Chrome 不会把所选文件夹的绝对路径告诉插件，所以两样都需�
       "description": "…",
       "topics": ["话题1", "话题2"],          // 纯文字，不带 #
       "covers": { "3:4": "封面/竖.jpg", "4:3": "封面/横.jpg" },
-      "selfDeclaration": "none",           // 默认 none = 无需添加自主声明
-      "allowSave": false,                  // 默认 false = 不允许保存
-      "chapters": "auto"                   // 默认 auto = 智能生成；"off" = 不处理
+      "selfDeclaration": "none",           // none = 无需添加自主声明
+      "allowSave": false,                  // false = 不允许保存
+      "chapters": "auto"                   // auto = 智能生成；"off" = 不处理
     },
     "xiaohongshu": {
       "title": "…",
       "body": "…",
       "topics": ["…"],
       "cover": "封面/竖.jpg",              // 3:4
-      "original": true                     // 默认 true = 打开原创声明
+      "original": true                     // true = 打开原创声明
     },
     "channels": {
       "shortTitle": "…",
@@ -93,18 +93,18 @@ Chrome 不会把所选文件夹的绝对路径告诉插件，所以两样都需�
       "topics": ["…"],
       "cover": "封面/竖.jpg",              // 3:4
       "location": "hidden",                // 默认 hidden = 不显示位置
-      "original": true,                    // 默认 true = 勾选声明原创
-      "label": "none"                      // 默认 none = 无需标注
+      "original": true,                    // true = 勾选声明原创
+      "label": "none"                      // none = 无需标注
     },
     "bilibili": {
       "title": "…",
       "description": "…",
       "tags": ["…"],                       // B 站标签，不是 #话题
       "cover": "封面/横.jpg",              // 4:3，16:9 由 B 站自动生成
-      "type": "original",                  // 默认 original = 自制；"repost" = 转载
+      "type": "original",                  // original = 自制；"repost" = 转载
       "source": "…",                       // 转载时填来源
       "category": "知识/科学科普",          // 可选；不写就用 B 站推荐的分区
-      "creationDeclaration": "none"        // 默认 none = 内容无需标注
+      "creationDeclaration": "none"        // none = 内容无需标注
     }
   }
 }
@@ -126,7 +126,7 @@ Chrome 不会把所选文件夹的绝对路径告诉插件，所以两样都需�
 manifest.json
 src/
   background/
-    index.js            service worker 入口：接收侧边栏指令、管理任务、徽标与通知
+    index.js            service worker 入口：接收工作页指令、管理任务、徽标与通知
     job.js              一次任务：多平台调度（并行 / 逐个）、状态汇总、单平台重试、停止
     login.js            检查平台登录状态
   cdp/
@@ -149,7 +149,7 @@ src/
     folder.js           文件夹授权、路径填写与核对、扫描各期
     status.js           平台状态卡、步骤列表
   shared/
-    messages.js         侧边栏 ↔ 后台的消息类型
+    messages.js         工作页 ↔ 后台的消息类型
     status.js           状态枚举
 docs/
   pub-conf.md           配置规范（给人和 AI 读）
@@ -166,9 +166,9 @@ schema/
 
 ### 5.2 为什么填写流程跑在后台
 
-- 侧边栏关掉也不中断。
+- 工作页关掉也不中断。
 - 上传页用 `chrome.tabs.create({ active: false })` 在后台打开，不打扰用户；开启 `Emulation.setFocusEmulationEnabled`，让后台页面也能正常接收输入。
-- 状态写入 `chrome.storage.session`，侧边栏重新打开时能恢复显示。
+- 状态写入 `chrome.storage.session`，工作页重新打开时能恢复显示。
 - service worker 可能被浏览器挂起：任务进行中维持一个 debugger 连接和定时心跳，保证不被回收；同时记录每一步的进度，被意外中断后可以从失败的那一步重试。
 
 ### 5.3 为什么用 CDP（chrome.debugger），而不是普通 content script
@@ -291,7 +291,7 @@ export default {
 
 - 每个平台的允许范围写在 `schedule-limits.js` 里，取值以实测为准，例如抖音为「2 小时后到 14 天内」，其他平台开发时实测补齐。
 - **公共可选范围** = 所有已启用平台允许范围的交集：最早时间取各平台下限中最晚的一个，最晚时间取各平台上限中最早的一个。
-- 侧边栏选期后显示「本期可定时范围：xx 到 xx」。配置里的时间不在范围内时，该平台的定时步骤标为失败并说明原因，其他步骤照常执行。
+- 工作页选期后显示「本期可定时范围：xx 到 xx」。配置里的时间不在范围内时，该平台的定时步骤标为失败并说明原因，其他步骤照常执行。
 - 平台单独覆盖了 `schedule` 时，按该平台自己的范围判断。
 - 时间统一按配置里带的时区解析；不带时区就按 `+08:00`。
 
@@ -302,13 +302,12 @@ export default {
 | 并行（默认） | 同时打开所有勾选平台，同时上传 |
 | 逐个 | 一个平台的视频上传完成后，再打开下一个平台；文字填写不受影响 |
 
-侧边栏提供切换，选择保存在本地。
+工作页提供切换，选择保存在本地。
 
 ## 10. 权限与上架准备
 
 | 权限 | 用途 |
 |---|---|
-| `sidePanel` | 侧边栏界面 |
 | `debugger` | 上传本地文件、模拟真实输入（见 5.3） |
 | `tabs` | 后台打开上传页 |
 | `storage` | 保存路径、偏好和任务状态 |
@@ -325,7 +324,7 @@ export default {
 
 | 阶段 | 内容 | 完成标准 |
 |---|---|---|
-| M0 骨架 | manifest、侧边栏、后台通信、CDP 封装、LICENSE（MIT） | 能选文件夹、填路径、列出各期、打开一个后台标签页并传一个文件 |
+| M0 骨架 | manifest、工作页、后台通信、CDP 封装、LICENSE（MIT） | 能选文件夹、填路径、列出各期、打开一个后台标签页并传一个文件 |
 | M1 配置 | `pub-conf.json` 读取、默认值补全、结构检查；写 `docs/pub-conf.md` 初稿 | 一份样例配置能被正确解析并显示 |
 | M2 抖音 | 抖音全部步骤 + 校验 + 状态卡（包括视频章节） | 真实页面跑通，所有步骤显示正确状态 |
 | M3 小红书 | 同上，验证「等上传完再设封面」机制 | 同上 |
@@ -346,5 +345,5 @@ export default {
 | 其他插件注入的 iframe 让 debugger 连不上 | 检测到时提示用户，在该标签页移除注入的节点 |
 | 关闭有未保存内容的标签页会弹「离开此网站？」，阻塞浏览器 | 插件不主动关闭上传页；需要关闭时先通过 CDP 处理掉这个对话框 |
 | 浏览器回收 service worker 导致任务中断 | 任务进行中保持连接和心跳；按步骤记录进度，可从失败处重试 |
-| 平台风控 | 只模拟用户正常操作，步骤间留合理间隔；不批量、不刷量 |
+| 平台风控 | 只模拟用户正常操作，同一发布页相邻的点击、悬停、光标或选区调整、文字输入、按键、文件选择间随机间隔 0.5～1 秒，读取与校验沿用原有节奏；不批量、不刷量 |
 | 未登录 | 开始前先检查四个平台的登录状态，未登录的直接提示，不打开上传页 |

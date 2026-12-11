@@ -33,9 +33,9 @@
                 "4:3": { "$ref": "#/$defs/path" }
               }
             },
-            "selfDeclaration": { "enum": ["none"], "default": "none" },
-            "allowSave": { "type": "boolean", "default": false },
-            "chapters": { "enum": ["auto", "off"], "default": "auto" }
+            "selfDeclaration": { "enum": ["none", "manual", "内容由AI生成", "内容为个人观点或见解", "内容为转载信息", "内容含营销推广信息", "虚构演绎，仅供娱乐"] },
+            "allowSave": { "type": "boolean" },
+            "chapters": { "enum": ["auto", "off"] }
           }
         },
         "xiaohongshu": {
@@ -49,7 +49,7 @@
             "body": { "type": "string" },
             "topics": { "$ref": "#/$defs/words" },
             "cover": { "$ref": "#/$defs/path", "description": "3:4" },
-            "original": { "type": "boolean", "default": true }
+            "original": { "type": "boolean" }
           }
         },
         "channels": {
@@ -72,8 +72,8 @@
             "topics": { "$ref": "#/$defs/words" },
             "cover": { "$ref": "#/$defs/path", "description": "3:4" },
             "location": { "enum": ["hidden"], "default": "hidden" },
-            "original": { "type": "boolean", "default": true },
-            "label": { "enum": ["none"], "default": "none" }
+            "original": { "type": "boolean" },
+            "label": { "enum": ["none", "manual", "含AI生成内容", "内容为虚构剧情，仅供娱乐", "个人观点，仅供参考", "内容包含营销广告", "内容为自行拍摄", "内容为转载"] }
           }
         },
         "youtube": {
@@ -99,10 +99,10 @@
             "description": { "type": "string" },
             "tags": { "$ref": "#/$defs/words" },
             "cover": { "$ref": "#/$defs/path", "description": "4:3，16:9 由 B 站自动生成" },
-            "type": { "enum": ["original", "repost"], "default": "original" },
+            "type": { "enum": ["original", "repost"] },
             "source": { "type": "string" },
             "category": { "type": "string", "description": "比如 知识、人工智能、科技数码（旧版两级写 知识/科学科普）；不写就用 B 站推荐" },
-            "creationDeclaration": { "enum": ["none"], "default": "none" }
+            "creationDeclaration": { "enum": ["none", "manual", "含AI生成内容", "含虚构演绎内容", "内容含营销信息", "个人观点，仅供参考", "内容为转载"] }
           }
         }
       }

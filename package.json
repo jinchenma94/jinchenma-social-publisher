@@ -1,6 +1,6 @@
 {
   "name": "jinchenma-social-publisher",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Chrome 插件：按 pub-conf.json 把视频填进抖音、小红书、视频号、B 站、YouTube的上传页",
   "license": "MIT",

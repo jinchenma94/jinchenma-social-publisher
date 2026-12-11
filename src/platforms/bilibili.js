@@ -142,6 +142,7 @@ export default {
     {
       id: 'type',
       name: '类型',
+      when: ({ fields }) => fields.type === 'manual' ? '请在平台手动选择' : fields.type == null ? '保持网页现有选项' : null,
       async run({ page, fields }) {
         const option = fields.type === 'repost' ? '转载' : '自制';
         // 新版投稿页上没有「类型（自制 / 转载）」这一项了：找不到就跳过，不当成失败
@@ -251,11 +252,12 @@ export default {
     },
     {
       id: 'creationDeclaration',
-      name: '创作声明：无需标注',
-      async run({ page }) {
-        await selectSetting(page, ['创作声明'], '无需标注', { exact: false });
+      name: '创作声明',
+      when: ({ fields }) => fields.creationDeclaration === 'manual' ? '请在平台手动选择' : fields.creationDeclaration == null ? '保持网页现有选项' : null,
+      async run({ page, fields }) {
+        await selectSetting(page, ['创作声明'], fields.creationDeclaration === 'none' ? '无需标注' : fields.creationDeclaration, { exact: false });
       },
-      check: ({ page }) => settingShows(page, ['创作声明'], '无需标注'),
+      check: ({ page, fields }) => settingShows(page, ['创作声明'], fields.creationDeclaration === 'none' ? '无需标注' : fields.creationDeclaration),
     },
     {
       id: 'schedule',

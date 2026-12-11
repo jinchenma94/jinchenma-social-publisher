@@ -1,6 +1,6 @@
 // @ts-check
 // 检查路径：在后台打开插件自带的测试页，把文件交给它的上传框，读回文件名和大小。
-// 侧边栏用读回的大小和文件夹里的实际大小对比，确认用户填的绝对路径是对的。
+// 工作页用读回的大小和文件夹里的实际大小对比，确认用户填的绝对路径是对的。
 
 import { openBackgroundTab } from './tabs.js';
 import { detach } from '../cdp/session.js';

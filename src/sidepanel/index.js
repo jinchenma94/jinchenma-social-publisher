@@ -1,26 +1,29 @@
 // @ts-check
-// 侧边栏：选根目录、填本机路径、列出各期；选中一期后开始填写、看进度。
+// 工作页：选择作品文件夹，读取配置并显示填写进度。
 
 import { MSG } from '../shared/messages.js';
 import { STEP_LABEL, PLATFORM_LABEL, PLATFORM_FINAL } from '../shared/status.js';
-import { normalizeConf, PLATFORM_IDS, PLATFORM_NAMES } from '../conf/load.js';
-import { buildDebugReport, countProblems } from '../shared/debug-report.js';
+import { normalizeConf, DEFAULTS, DECLARATION_OPTIONS, PLATFORM_IDS, PLATFORM_NAMES } from '../conf/load.js';
+import { buildDebugReport, buildBriefReport, countProblems } from '../shared/debug-report.js';
 import { commonRange, checkSchedule, fmt, SCHEDULE_LIMITS } from '../conf/schedule-limits.js';
 import {
   CONF_NAME, pickRoot, loadRoot, regrant, loadPath, savePath,
-  normalizePath, checkPath, absolutePath, scanEpisodes, fileExists,
+  normalizePath, checkPath, absolutePath, readEpisode, fileExists,
 } from './folder.js';
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+$('version').textContent = 'V' + chrome.runtime.getManifest().version;
 const pathInput = /** @type {HTMLInputElement} */ ($('rootPath'));
-const modeSelect = /** @type {HTMLSelectElement} */ ($('mode'));
-const debugToggle = /** @type {HTMLInputElement} */ ($('debug'));
+const sequentialMode = /** @type {HTMLInputElement} */ ($('sequential'));
+const developerMode = /** @type {HTMLInputElement} */ ($('developerMode'));
+
+function uploadMode() {
+  return sequentialMode.checked ? 'sequential' : 'parallel';
+}
 
 /** @type {FileSystemDirectoryHandle | null} */
 let root = null;
-/** @type {import('./folder.js').Episode[]} */
-let episodes = [];
 /** @type {import('./folder.js').Episode | null} */
 let current = null;
 /** @type {import('../conf/load.js').NormalizedConf | null} */
@@ -32,17 +35,18 @@ let picked = new Set();
 /** @type {any} 后台的任务快照 */
 let jobSnap = null;
 
-const themeSelect = /** @type {HTMLSelectElement} */ ($('theme'));
+const themeSwitch = /** @type {HTMLInputElement} */ ($('theme'));
 /** @param {string | null} value */
 function applyTheme(value) {
   const theme = value === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;
-  themeSelect.value = theme;
+  themeSwitch.checked = theme === 'dark';
 }
 applyTheme(localStorage.getItem('theme'));
-themeSelect.addEventListener('change', () => {
-  applyTheme(themeSelect.value);
-  localStorage.setItem('theme', themeSelect.value);
+themeSwitch.addEventListener('change', () => {
+  const theme = themeSwitch.checked ? 'dark' : 'light';
+  applyTheme(theme);
+  localStorage.setItem('theme', theme);
 });
 window.addEventListener('storage', (event) => {
   if (event.key === 'theme' || event.key === null) applyTheme(localStorage.getItem('theme'));
@@ -53,7 +57,6 @@ window.addEventListener('storage', (event) => {
 /** @param {FileSystemDirectoryHandle} handle */
 async function useRoot(handle) {
   root = handle;
-  $('aiGuide').removeAttribute('open');
   $('rootName').textContent = handle.name;
   $('btnRegrant').classList.add('hidden');
   $('btnRescan').classList.remove('hidden');
@@ -63,20 +66,17 @@ async function useRoot(handle) {
 
 async function rescan() {
   if (!root) return;
-  setEpisodesMessage('扫描中…');
+  const selected = root;
+  await selectEpisode(null);
+  setEpisodesMessage('正在读取作品…');
   try {
-    episodes = await scanEpisodes(root);
+    const ep = await readEpisode(selected);
+    if (selected !== root) return;
+    setEpisodesMessage(ep ? '' : '请把 AI 生成的 pub-conf.json 放进这个文件夹，再点刷新。');
+    await selectEpisode(ep);
   } catch (e) {
-    setEpisodesMessage(`扫描失败：${errMsg(e)}`);
-    return;
+    if (selected === root) setEpisodesMessage('读取失败：' + errMsg(e));
   }
-  if (!episodes.length) {
-    setEpisodesMessage(`没找到 ${CONF_NAME}（会往下找 3 层）`);
-    await selectEpisode(null);
-    return;
-  }
-  const key = current?.segments.join('/');
-  await selectEpisode(episodes.find((e) => e.segments.join('/') === key) || null);
 }
 
 function renderPathHint() {
@@ -89,21 +89,7 @@ function renderPathHint() {
 
 /** @param {string} text */
 function setEpisodesMessage(text) {
-  $('episodes').replaceChildren(el('li', 'empty', text));
-}
-
-function renderEpisodes() {
-  const list = $('episodes');
-  list.replaceChildren();
-  for (const ep of episodes) {
-    const li = el('li');
-    li.append(el('div', 'name', episodeTitle(ep)));
-    li.append(el('div', 'meta', `${ep.segments.join(' / ') || '（根目录）'} · ${new Date(ep.mtime).toLocaleString('zh-CN')}`));
-    if (ep.error) li.append(el('div', 'bad', ep.error));
-    if (ep === current) li.classList.add('active');
-    li.onclick = () => selectEpisode(ep);
-    list.append(li);
-  }
+  $('episodes').textContent = text;
 }
 
 /** @param {import('./folder.js').Episode} ep */
@@ -119,8 +105,8 @@ async function selectEpisode(ep) {
   $('detail').classList.toggle('hidden', !ep);
   $('probeResult').textContent = '';
   $('actionResult').textContent = '';
-  if (episodes.length) renderEpisodes();
-  if (!ep) return;
+
+  if (!ep) { picked.clear(); renderButtons(); return; }
 
   $('detailTitle').textContent = episodeTitle(ep);
   $('detailDir').textContent = '/' + [root?.name, ...ep.segments].join('/');
@@ -130,6 +116,7 @@ async function selectEpisode(ep) {
     for (const [id, p] of Object.entries(conf.platforms)) {
       const lost = [];
       for (const rel of new Set(Object.values(p.files))) if (!(await fileExists(ep.handle, rel))) lost.push(rel);
+      if (ep !== current) return;
       if (lost.length) missing[id] = lost;
     }
     picked = new Set(Object.values(conf.platforms).filter((p) => p.enabled).map((p) => p.id));
@@ -157,9 +144,10 @@ function renderPicks() {
   box.replaceChildren();
   for (const id of PLATFORM_IDS) {
     const p = conf?.platforms[id];
-    const label = el('label', p ? '' : 'off');
-    const input = /** @type {HTMLInputElement} */ (el('input'));
+    const label = el('label', p ? 'switch-row' : 'switch-row off');
+    const input = /** @type {HTMLInputElement} */ (el('input', 'switch'));
     input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
     input.disabled = !p;
     input.checked = picked.has(id);
     input.onchange = () => {
@@ -167,7 +155,11 @@ function renderPicks() {
       renderSchedule();
       renderButtons();
     };
-    label.append(input, document.createTextNode(p ? PLATFORM_NAMES[id] : `${PLATFORM_NAMES[id]}（未配置）`));
+    const logo = document.createElement('img');
+    logo.src = new URL(`../../icons/platforms/${id}.png`, import.meta.url).href;
+    logo.width = logo.height = 22;
+    logo.alt = '';
+    label.append(logo, document.createTextNode(p ? PLATFORM_NAMES[id] : `${PLATFORM_NAMES[id]}（未配置）`), input);
     box.append(label);
   }
 }
@@ -179,7 +171,7 @@ function renderSchedule() {
   const ids = [...picked];
   const scheduled = ids.filter((id) => conf?.platforms[/** @type {keyof typeof PLATFORM_NAMES} */ (id)]?.schedule);
   if (!scheduled.length) { info.textContent = ''; return; }
-  const lines = [];
+  const lines = ['北京时间 UTC+8'];
   const range = commonRange(scheduled);
   if (range) {
     lines.push(range.earliest <= range.latest
@@ -235,12 +227,17 @@ async function startJob() {
   if (!current || !conf || conf.errors.length) return;
   const pathProblem = checkPath(pathInput.value, root);
   if (!pathInput.value.trim()) return showHint('actionResult', 'err', '还没有填本机路径');
-  if (pathProblem && !confirm(`${pathProblem}\n\n仍然继续吗？`)) return;
+  if (pathProblem) return showHint('actionResult', 'err', pathProblem);
   const ep = current;
+  const effective = normalizeConf(ep.conf, preferences);
+  const bili = effective.platforms.bilibili?.fields;
+  if (picked.has('bilibili') && bili?.type === 'repost' && !bili.source) {
+    return showHint('actionResult', 'warn', '本期选择了 B 站转载，请让 AI 在配置中补充转载来源（source），再刷新。');
+  }
   /** @type {Record<string, any>} */
   const platforms = {};
   for (const id of PLATFORM_IDS) {
-    const p = conf.platforms[id];
+    const p = effective.platforms[id];
     if (!p || !picked.has(id)) continue;
     /** @type {Record<string, string>} */
     const files = {};
@@ -250,7 +247,7 @@ async function startJob() {
     }
     platforms[id] = { fields: p.fields, files, relFiles: p.files, missingFiles: missing[id] || [], schedule: p.schedule };
   }
-  const r = await send({ type: MSG.START, job: { title: episodeTitle(ep), mode: modeSelect.value, debug: debugToggle.checked, platforms } });
+  const r = await send({ type: MSG.START, job: { title: episodeTitle(ep), mode: uploadMode(), debug: developerMode.checked, platforms } });
   if (!r.ok) showHint('actionResult', 'err', r.error);
   else showHint('actionResult', '', '已开始：上传页在后台打开，你可以继续做别的');
 }
@@ -296,19 +293,28 @@ function renderJob(snap) {
 /** 调试日志：开始时打开了调试开关才显示；结束后才能复制（进行中也能复制，内容不全） */
 /** @param {any} snap */
 function renderDebug(snap) {
-  const on = !!snap.request?.debug;
+  const on = developerMode.checked && !!snap?.request?.debug;
   $('debugBox').classList.toggle('hidden', !on);
-  if (!on) return;
+  if (!on) {
+    $('fullLog').open = false;
+    $('logPreview').value = '';
+    return;
+  }
+  if ($('fullLog').open) $('logPreview').value = fullReport();
   const n = countProblems(snap);
   $('debugSummary').textContent = snap.running
     ? `记录中… 已有 ${n} 条问题记录`
     : n ? `共 ${n} 条问题记录（带页面快照）` : '没有失败或不一致的步骤；也可以复制完整步骤记录';
 }
 
-async function copyDebug() {
-  if (!jobSnap) return;
-  const text = buildDebugReport(jobSnap, { version: chrome.runtime.getManifest().version, userAgent: navigator.userAgent });
-  const btn = /** @type {HTMLButtonElement} */ ($('btnCopyDebug'));
+function fullReport() {
+  return buildDebugReport(jobSnap, { version: chrome.runtime.getManifest().version, userAgent: navigator.userAgent });
+}
+
+async function copyDebug(full = false) {
+  if (!jobSnap || !developerMode.checked) return;
+  const text = full ? $('logPreview').value : buildBriefReport(jobSnap, { version: chrome.runtime.getManifest().version, userAgent: navigator.userAgent });
+  const btn = $(full ? 'copyFull' : 'btnCopyDebug');
   try {
     await navigator.clipboard.writeText(text);
     btn.textContent = `已复制（${Math.round(text.length / 1024)} KB）`;
@@ -322,7 +328,7 @@ async function copyDebug() {
     ta.remove();
     btn.textContent = '已复制';
   }
-  setTimeout(() => { btn.textContent = '复制日志'; }, 2500);
+  setTimeout(() => { btn.textContent = full ? '复制完整日志' : '复制精简日志'; }, 2500);
 }
 
 /** @param {any} p 平台状态 */
@@ -419,7 +425,7 @@ $('copyPrompt').onclick = async () => {
     const response = await fetch(new URL('../../docs/ai-publishing-prompt.md', import.meta.url));
     if (!response.ok) throw new Error('未能读取提示词');
     await navigator.clipboard.writeText(await response.text());
-    showHint('copyStatus', 'ok', '已复制。作品准备好后，回来选择文件夹。');
+    showHint('copyStatus', 'ok', '已复制。粘贴给你的 Agent，生成配置文件后回到这里选择作品文件夹。');
   } catch (e) {
     showHint('copyStatus', 'err', errMsg(e));
   }
@@ -427,16 +433,21 @@ $('copyPrompt').onclick = async () => {
 
 $('btnPick').onclick = async () => {
   try {
-    await useRoot(await pickRoot());
+    const handle = await pickRoot();
+    if (!root || !await root.isSameEntry(handle)) {
+      pathInput.value = '';
+      await savePath('');
+    }
+    await chrome.storage.local.remove('selectedFolder');
+    await useRoot(handle);
   } catch (e) {
     if (/** @type {Error} */ (e).name !== 'AbortError') alert(`选择失败：${errMsg(e)}`);
   }
 };
 $('btnRegrant').onclick = async () => {
-  const { handle } = await loadRoot();
-  if (handle && (await regrant(handle))) await useRoot(handle);
+  if (root && await regrant(root)) await useRoot(root);
 };
-$('btnRescan').onclick = () => rescan();
+$('btnRescan').onclick = rescan;
 $('btnProbe').onclick = () => probe();
 $('btnStart').onclick = () => startJob();
 $('btnStop').onclick = async () => {
@@ -451,17 +462,70 @@ pathInput.addEventListener('change', async () => {
   await savePath(pathInput.value);
   renderPathHint();
 });
-modeSelect.addEventListener('change', () => chrome.storage.local.set({ mode: modeSelect.value }));
-debugToggle.addEventListener('change', () => chrome.storage.local.set({ debug: debugToggle.checked }));
+document.querySelector('.upload-options').addEventListener('change', () => chrome.storage.local.set({ mode: uploadMode() }));
+function renderDeveloperMode() {
+  $('developerHint').classList.toggle('hidden', !developerMode.checked);
+  renderDebug(jobSnap);
+}
+developerMode.addEventListener('change', () => {
+  renderDeveloperMode();
+  chrome.storage.local.set({ developerMode: developerMode.checked });
+});
+/** @type {Record<string, Record<string, boolean | string>>} */
+const preferences = {};
+$('fullLog').ontoggle = () => {
+  $('logPreview').value = $('fullLog').open && developerMode.checked && jobSnap ? fullReport() : '';
+};
+$('copyFull').onclick = () => copyDebug(true);
 $('btnCopyDebug').onclick = () => copyDebug();
 
 (async () => {
-  const stored = await chrome.storage.local.get(['mode', 'debug']);
-  modeSelect.value = stored.mode === 'sequential' ? 'sequential' : 'parallel';
-  debugToggle.checked = stored.debug === true;
+  const stored = await chrome.storage.local.get(['mode', 'developerMode', 'preferences']);
+  for (const select of /** @type {NodeListOf<HTMLSelectElement>} */ (document.querySelectorAll('select[data-platform]'))) {
+    const platform = /** @type {keyof typeof DECLARATION_OPTIONS} */ (select.dataset.platform);
+    const field = /** @type {string} */ (select.dataset.field);
+    const values = preferences[platform] ||= {};
+    const saved = stored.preferences?.[platform]?.[field];
+    for (const label of DECLARATION_OPTIONS[platform]) select.add(new Option(label, label));
+    if (saved === 'manual') select.add(new Option('到平台手动选择', 'manual'));
+    if (Array.from(select.options).some(option => option.value === saved)) {
+      select.value = saved;
+      values[field] = saved;
+    }
+    select.addEventListener('change', () => {
+      values[field] = select.value;
+      chrome.storage.local.set({ preferences });
+    });
+  }
+  const controls = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[data-platform][data-field]'));
+  for (const control of controls) {
+    const platform = /** @type {keyof typeof DEFAULTS} */ (control.dataset.platform);
+    const field = /** @type {string} */ (control.dataset.field);
+    const on = control.dataset.on ?? true;
+    const off = control.dataset.off ?? false;
+    const saved = stored.preferences?.[platform]?.[field];
+    const values = preferences[platform] ||= {};
+    // 旧的「保持网页现有选项」回到插件默认值。
+    if (saved === on || saved === off) values[field] = saved;
+    const defaults = /** @type {Record<string, unknown>} */ (DEFAULTS[platform]);
+    control.checked = (values[field] ?? defaults[field]) === on;
+    control.addEventListener('change', () => {
+      values[field] = control.checked ? on : off;
+      chrome.storage.local.set({ preferences });
+    });
+  }
+  const savedMode = stored.mode === 'sequential' ? 'sequential' : 'parallel';
+  /** @type {HTMLInputElement} */ ($(savedMode)).checked = true;
+  developerMode.checked = stored.developerMode === true;
+  renderDeveloperMode();
   pathInput.value = await loadPath();
   const r = await send({ type: MSG.GET_JOB });
   if (r.ok) renderJob(r.job);
+  const { selectedFolder } = await chrome.storage.local.get('selectedFolder');
+  if (selectedFolder?.snapshot) {
+    setEpisodesMessage('请重新选择一次本地作品文件夹，授权后可直接刷新。');
+    return;
+  }
   const { handle, permission } = await loadRoot();
   if (!handle) {
     return;
@@ -469,6 +533,7 @@ $('btnCopyDebug').onclick = () => copyDebug();
   if (permission === 'granted') {
     await useRoot(handle);
   } else {
+    root = handle;
     $('rootName').textContent = handle.name;
     $('btnRegrant').classList.remove('hidden');
     setEpisodesMessage('浏览器重启后需要重新授权，点「重新授权」');

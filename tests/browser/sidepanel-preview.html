@@ -2,13 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <title>侧边栏预览</title>
+  <title>工作页预览</title>
   <link rel="stylesheet" href="../../src/sidepanel/style.css" />
-  <style>body { width: 380px; }</style>
   <script src="chrome-stub.js"></script>
 </head>
 <body>
-  <!-- 用假的任务快照渲染侧边栏，检查状态卡的样子 -->
+  <!-- 用假的任务快照渲染工作页，检查状态卡的样子 -->
   <script type="module">
     const sample = {
       title: '第 12 期 · 三分钟看懂 xxx', mode: 'parallel', running: false, finishedAt: Date.now(), request: { debug: true, platforms: {} },
@@ -36,19 +35,21 @@
       async *entries() { for (const k of kids) yield [k.name, k]; },
       async getDirectoryHandle(n) { const d = kids.find((k) => k.kind === 'directory' && k.name === n); if (!d) throw new Error('NotFound'); return d; },
       async getFileHandle(n) { const f = kids.find((k) => k.kind === 'file' && k.name === n); if (!f) throw new Error('NotFound'); return f; },
-      queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+      async isSameEntry(other) { return this === other; }, queryPermission: async () => 'granted', requestPermission: async () => 'granted',
     });
     const base = '../../examples/demo-episode/';
-    const fakeRoot = dir('examples', [dir('demo-episode', [
+    const fakeRoot = dir('demo-episode', [
       file('pub-conf.json', base + 'pub-conf.json'),
       dir('封面', [file('竖.png', base + '封面/竖.png'), file('横.png', base + '封面/横.png')]),
-    ])]);
+    ]);
     window.showDirectoryPicker = async () => fakeRoot;
     IDBObjectStore.prototype.put = function () { const req = {}; setTimeout(() => req.onsuccess?.()); return req; };
     const html = await fetch('../../src/sidepanel/index.html').then((r) => r.text());
     const doc = new DOMParser().parseFromString(html, 'text/html');
     doc.querySelectorAll('script').forEach((s) => s.remove());
     document.body.innerHTML = doc.body.innerHTML;
+    const manifest = await fetch('../../manifest.json').then(r => r.json());
+    chrome.runtime.getManifest = () => manifest;
     await import('../../src/sidepanel/index.js');
   </script>
 </body>

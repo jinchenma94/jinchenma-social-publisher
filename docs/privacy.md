@@ -17,6 +17,8 @@
 - `member.bilibili.com`
 - `studio.youtube.com`
 
+工作页在独立的插件标签页中运行，通过系统文件夹选择器申请只读权限。目录授权信息和你填写的路径保存在本机。
+
 ## 为什么需要 debugger 权限
 
 Chrome 的调试接口用来：

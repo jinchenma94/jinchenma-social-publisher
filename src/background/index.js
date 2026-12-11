@@ -1,6 +1,6 @@
 // @ts-check
-// 插件后台：点工具栏图标打开侧边栏；处理侧边栏发来的指令。
-// 填写流程跑在这里，关掉侧边栏也不会中断。
+// 插件后台：点工具栏图标打开工作页；处理工作页发来的指令。
+// 填写流程跑在这里，关掉工作页也不会中断。
 
 import { MSG } from '../shared/messages.js';
 import { PLATFORM, PLATFORM_LABEL } from '../shared/status.js';
@@ -8,11 +8,29 @@ import { probePath } from './probe.js';
 import * as job from './job.js';
 import { checkLogin } from './login.js';
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+const WORKSPACE_PATH = 'src/sidepanel/index.html';
+let openingWorkspace = null;
+
+async function openWorkspace(tab) {
+  const url = chrome.runtime.getURL(WORKSPACE_PATH);
+  const matches = (await chrome.tabs.query({ url })).filter(t => t.incognito === tab.incognito);
+  const existing = matches.find(t => t.windowId === tab.windowId) || matches[0];
+  if (existing?.id != null) {
+    await chrome.tabs.update(existing.id, { active: true });
+    if (existing.windowId !== tab.windowId) await chrome.windows.update(existing.windowId, { focused: true });
+  } else {
+    await chrome.tabs.create({ windowId: tab.windowId, url, active: true });
+  }
+}
+
+chrome.action.onClicked.addListener(async (tab) => {
+  openingWorkspace ??= openWorkspace(tab).finally(() => { openingWorkspace = null; });
+  await openingWorkspace;
+});
 
 const SNAPSHOT_KEY = 'job';
 
-// ---------- 状态同步：存进 session 存储（后台被回收后可恢复），并推给侧边栏 ----------
+// ---------- 状态同步：存进 session 存储（后台被回收后可恢复），并推给工作页 ----------
 
 /** @type {ReturnType<typeof setTimeout> | null} */
 let pending = null;
@@ -24,7 +42,7 @@ job.setHooks({
       const snap = job.getJob();
       if (!snap) return;
       chrome.storage.session.set({ [SNAPSHOT_KEY]: snap }).catch(() => {});
-      chrome.runtime.sendMessage({ type: MSG.JOB_UPDATE, job: snap }).catch(() => { /* 侧边栏没开 */ });
+      chrome.runtime.sendMessage({ type: MSG.JOB_UPDATE, job: snap }).catch(() => { /* 工作页没开 */ });
       updateBadge(snap);
       keepAlive(snap.running);
     }, 150);
@@ -56,7 +74,7 @@ const handlers = {
   },
 };
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const handler = handlers[msg?.type];
   if (!handler) return false;
   ready
@@ -100,7 +118,8 @@ function notify(snap) {
 }
 
 // 点通知：切到第一个需要看的平台
-chrome.notifications.onClicked.addListener(async () => {
+chrome.notifications.onClicked.addListener(async (id) => {
+  if (id !== 'job-done') return;
   const snap = job.getJob();
   if (!snap) return;
   const list = Object.values(snap.platforms);

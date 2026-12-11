@@ -97,44 +97,6 @@ export default {
       },
     },
     {
-      id: 'original',
-      name: '原创声明',
-      // 视频没传完时开关是灰的，所以放到上传完成之后
-      phase: 'afterUpload',
-      timeout: 60000,
-      when: ({ fields }) => (fields.original ? null : '配置里关闭了原创声明'),
-      async run({ page }) {
-        if (!(await page.waitFor(switchInSection, ['原创声明'], { timeout: 10000 }))) fail('找不到「原创声明」的开关');
-        // 开关是灰的就是平台现在不让开（比如视频太短），跳过并说明
-        if (!(await page.waitFor(switchEnabled, ['原创声明'], { timeout: 30000, interval: 1000 }))) {
-          return skipped('「原创声明」开关是灰的，平台不让打开（视频太短等情况会这样）', { snap: true });
-        }
-        await ensureSwitch(page, '原创声明', true);
-        // 打开时可能弹出须知：勾选同意，再点确认
-        if (await page.waitFor((h) => !!h.dialog(), [], { timeout: 2500 })) {
-          const agree = (/** @type {any} */ h) => {
-            const d = h.dialog();
-            return d ? [...d.querySelectorAll('input[type=checkbox],[role=checkbox],[class*=checkbox]')].find(h.visible) : null;
-          };
-          if (await page.run(agree)) {
-            const on = await page.run((h) => { const d = h.dialog(); const c = d && [...d.querySelectorAll('input[type=checkbox],[role=checkbox],[class*=checkbox]')].find(h.visible); return c ? h.isOn(c) : true; });
-            if (!on) await page.click(agree, [], { climb: true });
-          }
-          for (const t of ['声明原创', '确定', '确认', '同意']) {
-            if (await page.run(inDialogByText, t, true)) {
-              await page.click(inDialogByText, [t, true], { climb: true });
-              break;
-            }
-          }
-          await sleep(800);
-        }
-      },
-      async check({ page }) {
-        const on = await readSwitch(page, '原创声明');
-        return on ? { ok: true } : { ok: false, detail: '原创声明开关没有打开' };
-      },
-    },
-    {
       id: 'schedule',
       name: '定时发布',
       when: ({ schedule }) => (schedule ? null : '没有设置定时'),
@@ -171,6 +133,45 @@ export default {
           confirm: ['完成', '确定', '确认'],
         });
         return { detail: '已上传，请目视确认裁剪' };
+      },
+    },
+    {
+      id: 'original',
+      name: '原创声明',
+      // 视频没传完时开关是灰的，所以放到上传完成之后
+      phase: 'afterUpload',
+      timeout: 60000,
+      when: ({ fields }) => fields.original ? null : fields.original === false ? '已设置为跳过原创声明' : '保持网页现有选项',
+      async run({ page }) {
+        if (!(await page.waitFor(switchInSection, ['原创声明'], { timeout: 10000 }))) fail('找不到「原创声明」的开关');
+        // 开关是灰的就是平台现在不让开（比如视频太短），跳过并说明
+        if (!(await page.waitFor(switchEnabled, ['原创声明'], { timeout: 30000, interval: 1000 }))) {
+          return skipped('「原创声明」开关是灰的，平台不让打开（视频太短等情况会这样）', { snap: true });
+        }
+        await ensureSwitch(page, '原创声明', true);
+        // 打开时可能弹出须知：勾选同意，再点确认
+        if (await page.waitFor((h) => !!h.dialog(), [], { timeout: 2500 })) {
+          if (!await page.run((h) => /原创/.test(h.text(h.dialog())))) return skipped('请在平台检查弹窗');
+          const agree = (/** @type {any} */ h) => {
+            const d = h.dialog();
+            return d ? [...d.querySelectorAll('input[type=checkbox],[role=checkbox],[class*=checkbox]')].find(h.visible) : null;
+          };
+          if (await page.run(agree)) {
+            const on = await page.run((h) => { const d = h.dialog(); const c = d && [...d.querySelectorAll('input[type=checkbox],[role=checkbox],[class*=checkbox]')].find(h.visible); return c ? h.isOn(c) : true; });
+            if (!on) await page.click(agree, [], { climb: true });
+          }
+          for (const t of ['声明原创', '确定', '确认', '同意']) {
+            if (await page.run(inDialogByText, t, true)) {
+              await page.click(inDialogByText, [t, true], { climb: true });
+              break;
+            }
+          }
+          await sleep(800);
+        }
+      },
+      async check({ page }) {
+        const on = await readSwitch(page, '原创声明');
+        return on ? { ok: true } : { ok: false, detail: '原创声明开关没有打开' };
       },
     },
   ],

@@ -7,7 +7,8 @@
  * @returns {Promise<chrome.tabs.Tab>}
  */
 export async function openBackgroundTab(url, { timeout = 30000 } = {}) {
-  const tab = await chrome.tabs.create({ url, active: false });
+  const browser = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
+  const tab = await chrome.tabs.create({ url, active: false, windowId: browser.id });
   const tabId = /** @type {number} */ (tab.id);
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
