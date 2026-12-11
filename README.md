@@ -56,3 +56,13 @@ https://github.com/jinchenma94/jinchenma-social-publisher
 > 使用提示：我个人已稳定使用超过一个月，期间没有收到平台风险提醒，也没有观察到账号被限流。不同平台和账号仍可能遇到验证或风控，请以页面提示为准。
 
 [配置说明](docs/pub-conf.md) · [隐私说明](docs/privacy.md) · [反馈问题](https://github.com/jinchenma94/jinchenma-social-publisher/issues) · [MIT 许可证](LICENSE)
+
+## 关于作者
+
+我是金尘马，AI 内容创作者、企业 AI 实战讲师，也是[尘AI派](https://chenaipai.com)社群的主理人。
+
+- X：[@jinchenma_ai](https://x.com/jinchenma_ai)
+- 抖音：[金尘马](https://v.douyin.com/n51hDk8pmGs)（抖音号 78151715599）
+- 小红书：[金尘马](https://xhslink.com/m/8KZ5NO7DW29)（小红书号 5908880646）
+- B 站：[金尘马](https://space.bilibili.com/3690985529805565)
+- 微信公众号、微信视频号：在微信对应入口搜索「金尘马」。
