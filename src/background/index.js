@@ -64,6 +64,18 @@ const handlers = {
   [MSG.STOP]: async () => { job.stop(); return { ok: true }; },
   [MSG.RETRY_PLATFORM]: async (msg) => { await job.retryPlatform(msg.platform); return { ok: true }; },
   [MSG.RETRY_STEP]: async (msg) => { await job.retryStep(msg.platform, msg.step); return { ok: true }; },
+  [MSG.RESET]: async () => {
+    job.reset();
+    if (pending) clearTimeout(pending);
+    pending = null;
+    keepAlive(false);
+    await Promise.all([
+      chrome.storage.session.remove(SNAPSHOT_KEY),
+      chrome.action.setBadgeText({ text: '' }),
+      chrome.notifications.clear('job-done'),
+    ]);
+    return { ok: true };
+  },
   [MSG.GET_JOB]: async () => ({ ok: true, job: job.getJob() }),
   [MSG.FOCUS_TAB]: async (msg) => {
     const tabId = job.getJob()?.platforms[msg.platform]?.tabId;

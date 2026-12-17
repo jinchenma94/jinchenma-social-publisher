@@ -1,7 +1,7 @@
 // @ts-check
 // 成品根目录：文件夹授权的保存与恢复、本机路径、扫描各期。
 
-import { idbGet, idbSet } from '../shared/idb.js';
+import { idbDelete, idbGet, idbSet } from '../shared/idb.js';
 
 const HANDLE_KEY = 'rootHandle';
 const PATH_KEY = 'rootPath';
@@ -46,6 +46,13 @@ export async function loadRoot() {
 export async function regrant(handle) {
   // @ts-ignore requestPermission 在 Chrome 里可用
   return (await handle.requestPermission({ mode: 'read' })) === 'granted';
+}
+
+export async function clearRoot() {
+  await Promise.all([
+    idbDelete(HANDLE_KEY),
+    chrome.storage.local.remove([PATH_KEY, 'selectedFolder']),
+  ]);
 }
 
 export async function loadPath() {

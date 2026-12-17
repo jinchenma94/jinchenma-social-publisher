@@ -109,6 +109,11 @@ export function setHooks(hooks) {
 
 export const getJob = () => job;
 
+export function reset() {
+  if (job?.running) throw new Error('任务进行中，请等任务结束后再重置');
+  job = null;
+}
+
 /** 浏览器回收后台后恢复快照：没跑完的平台标为「未完成」，可以重试 */
 /** @param {JobSnapshot | null} snap */
 export function restore(snap) {

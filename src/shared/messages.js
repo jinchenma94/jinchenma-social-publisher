@@ -26,6 +26,9 @@ export const MSG = {
   /** 停止当前任务。请求：{ type } */
   STOP: 'stop',
 
+  /** 清除已结束的任务。 */
+  RESET: 'reset',
+
   /** 重试一个平台（重新打开上传页从头填）。请求：{ type, platform } */
   RETRY_PLATFORM: 'retry-platform',
 

@@ -7,7 +7,7 @@ import { normalizeConf, DEFAULTS, DECLARATION_OPTIONS, PLATFORM_IDS, PLATFORM_NA
 import { buildDebugReport, buildBriefReport, countProblems } from '../shared/debug-report.js';
 import { commonRange, checkSchedule, fmt, SCHEDULE_LIMITS } from '../conf/schedule-limits.js';
 import {
-  CONF_NAME, pickRoot, loadRoot, regrant, loadPath, savePath,
+  CONF_NAME, pickRoot, clearRoot, loadRoot, regrant, loadPath, savePath,
   normalizePath, checkPath, absolutePath, readEpisode, fileExists,
 } from './folder.js';
 
@@ -195,6 +195,7 @@ function renderSchedule() {
 
 function renderButtons() {
   const running = !!jobSnap?.running;
+  /** @type {HTMLButtonElement} */ ($('btnReset')).disabled = running;
   const canStart = !!conf && !conf.errors.length && picked.size > 0 && !running;
   /** @type {HTMLButtonElement} */ ($('btnStart')).disabled = !canStart;
   $('btnStop').classList.toggle('hidden', !running);
@@ -428,6 +429,19 @@ $('copyPrompt').onclick = async () => {
     showHint('copyStatus', 'ok', '已复制。粘贴给你的 Agent，生成配置文件后回到这里选择作品文件夹。');
   } catch (e) {
     showHint('copyStatus', 'err', errMsg(e));
+  }
+};
+
+$('btnReset').onclick = async () => {
+  document.body.inert = true;
+  try {
+    const result = await send({ type: MSG.RESET });
+    if (!result.ok) throw new Error(result.error);
+    await clearRoot();
+    location.reload();
+  } catch (e) {
+    document.body.inert = false;
+    alert('重置失败：' + errMsg(e));
   }
 };
 

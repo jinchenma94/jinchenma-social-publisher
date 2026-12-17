@@ -34,5 +34,8 @@ async function run(mode, fn) {
 /** @param {string} key */
 export const idbGet = (key) => run('readonly', (s) => s.get(key));
 
+/** @param {string} key */
+export const idbDelete = (key) => run('readwrite', (s) => s.delete(key));
+
 /** @param {string} key @param {any} value */
 export const idbSet = (key, value) => run('readwrite', (s) => s.put(value, key));

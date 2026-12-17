@@ -55,3 +55,15 @@ test('重试时原标签页已关闭，返回操作提示并记录步骤失败',
   assert.match(step.detail, /重新打开上传页/);
   assert.equal(job.getJob().running, false);
 });
+
+test('执行中拒绝重置，结束后可清除任务并重复重置', async () => {
+  const job = await import('../src/background/job.js');
+  job.start({ title: '测试作品', mode: 'parallel', platforms: {} });
+  assert.throws(() => job.reset(), /任务进行中/);
+  assert.equal(job.getJob().title, '测试作品');
+  await Promise.resolve();
+  job.reset();
+  assert.equal(job.getJob(), null);
+  job.reset();
+  assert.equal(job.getJob(), null);
+});
